@@ -1596,9 +1596,10 @@ public enum WebClientHTML {
     </div>
     <div class="pb-right">
       <span id="host-url"></span>
+      <span id="lang-btn" class="pb-btn" onclick="cyclePadLanguage()">ES</span>
       <span id="auto-btn" class="pb-btn lit" onclick="toggleAutoProfileLock()">AUTO</span>
       <span id="standby-btn" class="pb-btn" onclick="enterStandbyManual()">NOCHE</span>
-      <span id="awake-btn" class="pb-btn" onclick="toggleKeepAwake()">AWAKE</span>
+      <span id="awake-btn" class="pb-btn" onclick="toggleKeepAwake()">&#9728; ACTIVA</span>
       <span class="pb-btn" onclick="toggleMobileChrome()">HUD</span>
       <span class="pb-btn" onclick="toggleFullScreen()">FULL</span>
     </div>
@@ -1680,9 +1681,12 @@ public enum WebClientHTML {
 <!-- 6-Digit Pairing Screen -->
 <div id="pair-overlay">
   <div id="pair-box">
-    <div style="font-family:var(--f-mono); font-size:10px; letter-spacing:0.16em; color:var(--signal); text-transform:uppercase;">[03] ● VINCULAR CON TACTO</div>
+    <div style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; -webkit-align-items:center; align-items:center;">
+      <div id="pair-step-lbl" style="font-family:var(--f-mono); font-size:10px; letter-spacing:0.16em; color:var(--signal); text-transform:uppercase;">[02] ● VINCULAR CON TACTO</div>
+      <span id="pair-lang-btn" class="pb-btn" onclick="cyclePadLanguage()" style="font-size:10px;">&#127760; ES</span>
+    </div>
     <div style="font-family:var(--f-dot); font-size:28px; font-weight:800; margin-top:6px;">Tacto</div>
-    <div style="font-size:13px; color:var(--ash); margin-top:4px;">Escribe el código de 6 dígitos que muestra Tacto en tu Mac</div>
+    <div id="pair-desc-lbl" style="font-size:13px; color:var(--ash); margin-top:4px;">Escribe el código de 6 dígitos que muestra Tacto en tu Mac</div>
     <div id="pin-slots">
       <div class="pin-slot" id="ps0"></div>
       <div class="pin-slot" id="ps1"></div>
@@ -1738,6 +1742,152 @@ var noiseBuffer = null;
 var keepAwakeActive = false;
 var wakeLockSentinel = null;
 var awakeInterval = null;
+var autoAwakeAppliedOnce = false;
+var mediaHubSourceMap = {};
+var ytSpeedCycle = 1.0;
+var localLangOverride = "";
+
+var I18N_STRINGS = {
+  "es": {
+    conn: "CONECTANDO", live: "EN VIVO · MAC", pairPin: "VINCULAR PIN", reconn: "RECONECTANDO",
+    pairStep: "[02] ● VINCULAR CON TACTO", pairDesc: "Escribe el código de 6 dígitos que muestra Tacto en tu Mac",
+    autoOn: "AUTO", autoFixed: "FIJO", night: "NOCHE", back: "← Volver",
+    awakeOn: "☀ ACTIVA", awakeOff: "☾ PANTALLA", awakeLanOnly: "🔒 SOLO LAN",
+    awakeBlockedMsg: "🔒 Por seguridad, «Pantalla Activa» solo se permite conectado a la misma red Wi-Fi local del Mac.",
+    awakeEnabledMsg: "☀ Pantalla activa: tu móvil/tablet no se apagará en red local",
+    awakeDisabledMsg: "☾ Ahorro normal de pantalla restaurado",
+    vol: "VOLUMEN", out: "SALIDA ↻", mic: "MICRO", micOpen: "ABIERTO", micMuted: "CERRADO",
+    playing: "SONANDO", readyPlay: "Listo para reproducir", noPlay: "Sin reproducción",
+    tapWake: "TOCA PARA VOLVER AL PANEL"
+  },
+  "en": {
+    conn: "CONNECTING", live: "LIVE · MAC", pairPin: "ENTER PIN", reconn: "RECONNECTING",
+    pairStep: "[02] ● PAIR WITH TACTO", pairDesc: "Enter the 6-digit pairing code shown on your Mac",
+    autoOn: "AUTO", autoFixed: "LOCKED", night: "NIGHT", back: "← Back",
+    awakeOn: "☀ AWAKE", awakeOff: "☾ SCREEN", awakeLanOnly: "🔒 LAN ONLY",
+    awakeBlockedMsg: "🔒 For security, Keep Screen Awake is only allowed while on the same local Wi-Fi network as your Mac.",
+    awakeEnabledMsg: "☀ Screen Wake Lock active on local Wi-Fi",
+    awakeDisabledMsg: "☾ Normal screen auto-lock restored",
+    vol: "VOLUME", out: "OUTPUT ↻", mic: "MIC", micOpen: "LIVE", micMuted: "MUTED",
+    playing: "NOW PLAYING", readyPlay: "Ready to play", noPlay: "Nothing playing",
+    tapWake: "TAP ANYWHERE TO WAKE PAD"
+  },
+  "fr": {
+    conn: "CONNEXION", live: "EN DIRECT · MAC", pairPin: "CODE PIN", reconn: "RECONNEXION",
+    pairStep: "[02] ● ASSOCIER À TACTO", pairDesc: "Saisissez le code PIN à 6 chiffres affiché sur votre Mac",
+    autoOn: "AUTO", autoFixed: "FIXE", night: "NUIT", back: "← Retour",
+    awakeOn: "☀ ÉCRAN ON", awakeOff: "☾ ÉCRAN", awakeLanOnly: "🔒 LAN SEUL",
+    awakeBlockedMsg: "🔒 Par sécurité, le maintien de l'écran allumé n'est autorisé que sur le Wi-Fi local du Mac.",
+    awakeEnabledMsg: "☀ Écran maintenu actif sur le réseau local",
+    awakeDisabledMsg: "☾ Verrouillage automatique normal rétabli",
+    vol: "VOLUME", out: "SORTIE ↻", mic: "MICRO", micOpen: "OUVERT", micMuted: "COUPÉ",
+    playing: "LECTURE", readyPlay: "Prêt à lire", noPlay: "Aucune lecture",
+    tapWake: "TOUCHEZ POUR REVENIR"
+  },
+  "de": {
+    conn: "VERBINDEN", live: "LIVE · MAC", pairPin: "PIN EINGEBEN", reconn: "VERBINDE NEU",
+    pairStep: "[02] ● MIT TACTO KOPPELN", pairDesc: "6-stelligen PIN-Code vom Mac eingeben",
+    autoOn: "AUTO", autoFixed: "FEST", night: "NACHT", back: "← Zurück",
+    awakeOn: "☀ WACH", awakeOff: "☾ DISPLAY", awakeLanOnly: "🔒 NUR LAN",
+    awakeBlockedMsg: "🔒 Aus Sicherheitsgründen ist Display-Wachhalten nur im lokalen Heim-WLAN erlaubt.",
+    awakeEnabledMsg: "☀ Display bleibt im lokalen WLAN eingeschaltet",
+    awakeDisabledMsg: "☾ Normale Bildschirmsperre wiederhergestellt",
+    vol: "LAUTSTÄRKE", out: "AUSGANG ↻", mic: "MIKRO", micOpen: "AKTIV", micMuted: "STUMM",
+    playing: "WIEDERGABE", readyPlay: "Bereit", noPlay: "Keine Wiedergabe",
+    tapWake: "TIPPEN ZUM AUFWECKEN"
+  },
+  "pt": {
+    conn: "CONECTANDO", live: "AO VIVO · MAC", pairPin: "CÓDIGO PIN", reconn: "RECONECTANDO",
+    pairStep: "[02] ● VINCULAR AO TACTO", pairDesc: "Digite o código de 6 dígitos exibido no seu Mac",
+    autoOn: "AUTO", autoFixed: "FIXO", night: "NOITE", back: "← Voltar",
+    awakeOn: "☀ ATIVA", awakeOff: "☾ TELA", awakeLanOnly: "🔒 SÓ LAN",
+    awakeBlockedMsg: "🔒 Por segurança, manter a tela ativa só é permitido na mesma rede Wi-Fi local do Mac.",
+    awakeEnabledMsg: "☀ Tela mantida acesa na rede local",
+    awakeDisabledMsg: "☾ Bloqueio normal de tela restaurado",
+    vol: "VOLUME", out: "SAÍDA ↻", mic: "MICROFONE", micOpen: "ABERTO", micMuted: "MUDO",
+    playing: "TOCANDO", readyPlay: "Pronto para tocar", noPlay: "Sem reprodução",
+    tapWake: "TOQUE PARA VOLTAR AO PAINEL"
+  }
+};
+
+function currentLangCode() {
+  var raw = localLangOverride || (appConfig && appConfig.language ? appConfig.language : "auto");
+  if (raw && raw !== "auto" && I18N_STRINGS[raw]) return raw;
+  var nav = ((navigator.language || navigator.userLanguage || "es") + "").toLowerCase();
+  if (nav.indexOf("es") === 0) return "es";
+  if (nav.indexOf("fr") === 0) return "fr";
+  if (nav.indexOf("de") === 0) return "de";
+  if (nav.indexOf("pt") === 0) return "pt";
+  return "en";
+}
+
+function tr(key) {
+  var code = currentLangCode();
+  var pack = I18N_STRINGS[code] || I18N_STRINGS["en"];
+  return pack[key] || I18N_STRINGS["es"][key] || key;
+}
+
+function cyclePadLanguage() {
+  var order = ["es", "en", "fr", "de", "pt"];
+  var cur = currentLangCode();
+  var next = "en";
+  for (var i = 0; i < order.length; i++) {
+    if (order[i] === cur) { next = order[(i + 1) % order.length]; break; }
+  }
+  localLangOverride = next;
+  try { localStorage.setItem("tacto_lang_override", next); } catch (e) {}
+  playClickBeep(640);
+  refreshLocalizedChrome();
+  if (appConfig) {
+    renderBottomDock();
+    renderCurrentPageGrid();
+  }
+}
+
+function isClientOnLocalNetwork() {
+  if (liveState && liveState.clientOnLocalLAN === false) return false;
+  var h = ((window.location && window.location.hostname) ? window.location.hostname : "").toLowerCase();
+  if (!h) return true;
+  if (h.indexOf(".ts.net") !== -1) return false;
+  var parts = h.split(".");
+  if (parts.length === 4) {
+    var p0 = parseInt(parts[0], 10), p1 = parseInt(parts[1], 10);
+    if (p0 === 100 && p1 >= 64 && p1 <= 127) return false;
+    if (p0 === 127 || p0 === 10 || (p0 === 192 && p1 === 168) || (p0 === 172 && p1 >= 16 && p1 <= 31)) return true;
+    return false;
+  }
+  return (h === "localhost" || h === "::1" || h.indexOf(".local") !== -1);
+}
+
+function refreshAwakeButtonUI() {
+  var btn = document.getElementById("awake-btn");
+  if (!btn) return;
+  if (!isClientOnLocalNetwork()) {
+    if (keepAwakeActive) disableKeepAwakeInternal();
+    btn.className = "pb-btn";
+    btn.style.opacity = "0.52";
+    btn.textContent = tr("awakeLanOnly");
+    return;
+  }
+  btn.style.opacity = "1";
+  btn.className = keepAwakeActive ? "pb-btn lit" : "pb-btn";
+  btn.textContent = keepAwakeActive ? tr("awakeOn") : tr("awakeOff");
+}
+
+function refreshLocalizedChrome() {
+  var code = currentLangCode().toUpperCase();
+  var lBtn = document.getElementById("lang-btn");
+  if (lBtn) lBtn.textContent = "🌐 " + code;
+  var pLBtn = document.getElementById("pair-lang-btn");
+  if (pLBtn) pLBtn.textContent = "🌐 " + code;
+  setText("pair-step-lbl", tr("pairStep"));
+  setText("pair-desc-lbl", tr("pairDesc"));
+  setText("standby-btn", tr("night"));
+  var autoBtn = document.getElementById("auto-btn");
+  if (autoBtn) autoBtn.textContent = autoProfileLocked ? tr("autoFixed") : tr("autoOn");
+  refreshAwakeButtonUI();
+  if (wsConnected) setConnBadge(true, tr("live"));
+}
 
 var knownServerBuildId = "";
 var needsPinPairing = false;
@@ -1935,7 +2085,7 @@ function renderVectorOrEmoji(iconToken) {
   if (iconToken.indexOf("app:") === 0) {
     var appPath = iconToken.substring(4);
     var src = "/api/app-icon?path=" + encodeURIComponent(appPath) + "&token=" + encodeURIComponent(authToken);
-    return '<img src="' + src + '" alt="">';
+    return '<img src="' + src + '" alt="" onerror="this.outerHTML=renderSVG(\'music\')">';
   }
   return escapeHTML(iconToken);
 }
@@ -1970,6 +2120,7 @@ function activeThemeId() {
 }
 
 function initToken() {
+  try { localLangOverride = localStorage.getItem("tacto_lang_override") || ""; } catch (el) {}
   var hostEl = document.getElementById("host-url");
   if (hostEl && window.location && window.location.host) {
     hostEl.textContent = window.location.host;
@@ -1984,10 +2135,17 @@ function initToken() {
         try { localStorage.setItem(TOKEN_KEY, authToken); } catch (e) {}
       }
     }
+    /* Security hardening: strip token from address bar & history immediately */
+    try {
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    } catch (eh) {}
   }
   if (!authToken) {
     try { authToken = localStorage.getItem(TOKEN_KEY) || ""; } catch (e2) {}
   }
+  refreshLocalizedChrome();
 }
 
 function playClickBeep(freq, soft) {
@@ -2071,32 +2229,80 @@ function playClickBeep(freq, soft) {
   } catch (e) {}
 }
 
-function toggleKeepAwake() {
-  keepAwakeActive = !keepAwakeActive;
-  var btn = document.getElementById("awake-btn");
-  btn.className = keepAwakeActive ? "pb-btn lit" : "pb-btn";
-  if (keepAwakeActive) {
-    if (navigator.wakeLock && navigator.wakeLock.request) {
-      navigator.wakeLock.request("screen").then(function(lock) { wakeLockSentinel = lock; })["catch"](function() {});
-    }
-    if (awakeInterval) clearInterval(awakeInterval);
-    awakeInterval = setInterval(function() {
-      try {
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        if (!audioCtx) audioCtx = new AC();
-        var osc = audioCtx.createOscillator();
-        var g = audioCtx.createGain();
-        g.gain.value = 0.0001;
-        osc.connect(g); g.connect(audioCtx.destination);
-        osc.start(0); osc.stop(audioCtx.currentTime + 0.01);
-      } catch (e) {}
-    }, 20000);
-  } else {
-    if (wakeLockSentinel && wakeLockSentinel.release) { wakeLockSentinel.release(); wakeLockSentinel = null; }
-    if (awakeInterval) { clearInterval(awakeInterval); awakeInterval = null; }
+function requestScreenWakeLockIfSupported() {
+  if (!keepAwakeActive || !isClientOnLocalNetwork()) return;
+  if (navigator.wakeLock && navigator.wakeLock.request) {
+    try {
+      navigator.wakeLock.request("screen").then(function(lock) {
+        wakeLockSentinel = lock;
+      })["catch"](function() {});
+    } catch (e) {}
   }
 }
+
+function enableKeepAwakeInternal(silent) {
+  if (!isClientOnLocalNetwork()) {
+    disableKeepAwakeInternal();
+    refreshAwakeButtonUI();
+    if (!silent) showToastBanner(tr("awakeBlockedMsg"));
+    return;
+  }
+  keepAwakeActive = true;
+  requestScreenWakeLockIfSupported();
+  if (awakeInterval) clearInterval(awakeInterval);
+  awakeInterval = setInterval(function() {
+    if (!isClientOnLocalNetwork()) {
+      disableKeepAwakeInternal();
+      refreshAwakeButtonUI();
+      return;
+    }
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended" && audioCtx.resume) audioCtx.resume();
+      var osc = audioCtx.createOscillator();
+      var g = audioCtx.createGain();
+      g.gain.value = 0.0001;
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(0); osc.stop(audioCtx.currentTime + 0.01);
+    } catch (e) {}
+  }, 15000);
+  refreshAwakeButtonUI();
+  if (!silent) showToastBanner(tr("awakeEnabledMsg"));
+}
+
+function disableKeepAwakeInternal() {
+  keepAwakeActive = false;
+  if (wakeLockSentinel && wakeLockSentinel.release) {
+    try { wakeLockSentinel.release(); } catch (e) {}
+    wakeLockSentinel = null;
+  }
+  if (awakeInterval) { clearInterval(awakeInterval); awakeInterval = null; }
+}
+
+function toggleKeepAwake() {
+  playClickBeep(620);
+  if (!isClientOnLocalNetwork()) {
+    disableKeepAwakeInternal();
+    refreshAwakeButtonUI();
+    showToastBanner(tr("awakeBlockedMsg"));
+    return;
+  }
+  if (keepAwakeActive) {
+    disableKeepAwakeInternal();
+    refreshAwakeButtonUI();
+    showToastBanner(tr("awakeDisabledMsg"));
+  } else {
+    enableKeepAwakeInternal(false);
+  }
+}
+
+document.addEventListener("visibilitychange", function() {
+  if (document.visibilityState === "visible" && keepAwakeActive && isClientOnLocalNetwork()) {
+    requestScreenWakeLockIfSupported();
+  }
+}, false);
 
 function toggleFullScreen() {
   var doc = window.document;
@@ -2277,6 +2483,10 @@ function mergeIncomingLiveState(incoming) {
   }
 
   liveState = incoming;
+  if (!isClientOnLocalNetwork() && keepAwakeActive) {
+    disableKeepAwakeInternal();
+  }
+  refreshAwakeButtonUI();
   if (keepOutVol && typeof prevOut === "number") {
     liveState.outputVolume = prevOut;
     liveState.outputMuted = prevOutMute;
@@ -2314,6 +2524,11 @@ function sendCommand(payload) {
 function applyBootstrap(cfg, st) {
   appConfig = cfg;
   if (st) mergeIncomingLiveState(st);
+  if (!autoAwakeAppliedOnce && cfg && cfg.keepAwakeOnPad && isClientOnLocalNetwork()) {
+    autoAwakeAppliedOnce = true;
+    enableKeepAwakeInternal(true);
+  }
+  refreshLocalizedChrome();
   var curP = findPage(currentPageId);
   if (!currentPageId || !curP || curP.isHidden) {
     var roots = getTopLevelPages();
@@ -2562,6 +2777,7 @@ function mobilePortraitBoxForItem(item) {
   if (item.kind === "widget" && item.widget) {
     var wt = item.widget.type;
     if (wt === "screenMirror" || wt === "remoteTrackpad" || wt === "qbittorrent" || wt === "dropAndSearch") return { w: "100%", h: "280px" };
+    if (wt === "mediaHub") return { w: "100%", h: "236px" };
     if (wt === "plexNowPlaying" || wt === "storageDisks" || wt === "rotaryDial" || wt === "clipboardHistory" || wt === "numpad" || wt === "systemStats" || wt === "worldClock" || wt === "photoSlideshow") return { w: "100%", h: "198px" };
     if (wt === "clock" || wt === "nowPlaying" || wt === "volume" || wt === "monitorDimmer" || wt === "levelMeter" || wt === "timer" || wt === "pomodoro") return { w: "100%", h: "114px" };
     return { w: "50%", h: "112px" };
@@ -2740,12 +2956,12 @@ function renderWidgetCard(item) {
           + '<div class="tl"><span id="w-wth-cond-' + id + '">Despejado</span><span id="w-wth-hum-' + id + '"></span></div>';
 
   } else if (w.type === "nowPlaying") {
-    inner = '<div class="tl"><span id="w-np-app-' + id + '">SONANDO</span><span id="w-np-time-' + id + '">EN VIVO</span></div>'
+    inner = '<div class="tl"><span id="w-np-app-' + id + '">' + escapeHTML(tr("playing")) + '</span><span id="w-np-time-' + id + '">LIVE</span></div>'
           + '<div class="np-main">'
           + '  <div class="np-art-box" id="w-np-art-' + id + '" onclick="sendMedia(\'playPause\')" style="overflow:hidden;"></div>'
           + '  <div class="np-meta">'
-          + '    <div class="np-title" id="w-np-title-' + id + '">Listo para reproducir</div>'
-          + '    <div class="np-artist" id="w-np-artist-' + id + '">Spotify · Apple Music · Web</div>'
+          + '    <div class="np-title" id="w-np-title-' + id + '">' + escapeHTML(tr("readyPlay")) + '</div>'
+          + '    <div class="np-artist" id="w-np-artist-' + id + '">Spotify · YouTube · Music</div>'
           + '  </div>'
           + '  <div class="np-ctrls">'
           + '    <div class="np-cbtn" onclick="sendMedia(\'previousTrack\')">' + renderSVG("prev") + '</div>'
@@ -2754,6 +2970,35 @@ function renderWidgetCard(item) {
           + '  </div>'
           + '</div>'
           + '<div class="np-prog-segs" ontouchstart="startFaderDrag(event, this, \'seek\')" onmousedown="startFaderDrag(event, this, \'seek\')" style="cursor:pointer; padding:6px 0; touch-action:none;">' + buildSegmentsHTML("w-np-seg-" + id, 20) + '</div>';
+
+  } else if (w.type === "mediaHub") {
+    if (!mediaHubSourceMap[id]) mediaHubSourceMap[id] = "auto";
+    var curSrc = mediaHubSourceMap[id];
+    inner = '<div class="tl">'
+          + '  <span id="w-mh-badge-' + id + '">SPOTIFY &amp; YOUTUBE</span>'
+          + '  <span>'
+          + '    <span class="mini-btn" id="w-mh-src-auto-' + id + '" onclick="setMediaHubSource(\'' + id + '\', \'auto\')" style="padding:2px 6px; font-size:9px;' + (curSrc === "auto" ? " background:#EDEBE4; color:#0A0A0A;" : "") + '">AUTO</span> '
+          + '    <span class="mini-btn" id="w-mh-src-sp-' + id + '" onclick="setMediaHubSource(\'' + id + '\', \'spotify\')" style="padding:2px 6px; font-size:9px;' + (curSrc === "spotify" ? " background:#1ED760; color:#0A0A0A; border-color:#1ED760;" : "") + '">&#9679; SPOTIFY</span> '
+          + '    <span class="mini-btn" id="w-mh-src-yt-' + id + '" onclick="setMediaHubSource(\'' + id + '\', \'youtube\')" style="padding:2px 6px; font-size:9px;' + (curSrc === "youtube" ? " background:#FF3B1F; color:#0A0A0A; border-color:#FF3B1F;" : "") + '">&#9654; YOUTUBE</span>'
+          + '  </span>'
+          + '</div>'
+          + '<div class="np-main" style="margin-top:4px;">'
+          + '  <div class="np-art-box" id="w-mh-art-' + id + '" onclick="sendMediaHub(\'' + id + '\', \'playPause\', 0)" style="overflow:hidden; width:46px; height:46px;"></div>'
+          + '  <div class="np-meta">'
+          + '    <div class="np-title" id="w-mh-title-' + id + '" style="font-size:14px;">' + escapeHTML(tr("readyPlay")) + '</div>'
+          + '    <div class="np-artist" id="w-mh-sub-' + id + '">Spotify · YouTube · Apple Music</div>'
+          + '  </div>'
+          + '  <div id="w-mh-time-' + id + '" style="font-family:var(--f-mono); font-size:10.5px; opacity:0.75;">--:--</div>'
+          + '</div>'
+          + '<div class="np-prog-segs" ontouchstart="startFaderDrag(event, this, \'seek\')" onmousedown="startFaderDrag(event, this, \'seek\')" style="cursor:pointer; padding:5px 0; touch-action:none;">' + buildSegmentsHTML("w-mh-seg-" + id, 24) + '</div>'
+          + '<div style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; gap:5px; margin-top:4px;">'
+          + '  <span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'prev\', 0)" style="flex:1; text-align:center; padding:7px 0;">&#9198; PREV</span>'
+          + '  <span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'back10\', 0)" style="flex:1; text-align:center; padding:7px 0;">&#8630; &minus;10s</span>'
+          + '  <span class="mini-btn" id="w-mh-play-' + id + '" onclick="sendMediaHub(\'' + id + '\', \'playPause\', 0)" style="flex:1.4; text-align:center; padding:7px 0; background:#EDEBE4; color:#0A0A0A; font-weight:800;">&#9199; PLAY / PAUSE</span>'
+          + '  <span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'fwd10\', 0)" style="flex:1; text-align:center; padding:7px 0;">+10s &#8631;</span>'
+          + '  <span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'next\', 0)" style="flex:1; text-align:center; padding:7px 0;">NEXT &#9197;</span>'
+          + '</div>'
+          + '<div id="w-mh-extras-' + id + '" style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; gap:5px; margin-top:5px;"></div>';
 
   } else if (w.type === "levelMeter") {
     inner = '<div class="tl"><span>MEDIDOR VU</span><span id="w-vu-val-' + id + '">0 dB</span></div>'
@@ -4085,11 +4330,11 @@ function updateLiveWidgetsInPlace() {
       }
 
     } else if (w.type === "nowPlaying") {
-      setText("w-np-app-" + id, (liveState.nowPlayingApp || "SONANDO").toUpperCase());
+      setText("w-np-app-" + id, (liveState.nowPlayingApp || tr("playing")).toUpperCase());
       var pos = liveState.trackPosition || 0, dur = liveState.trackDuration || 0;
-      setText("w-np-time-" + id, dur > 0 ? (formatMMSS(pos) + " / " + formatMMSS(dur)) : (liveState.isPlaying ? "EN VIVO" : "PAUSA"));
-      setText("w-np-title-" + id, liveState.nowPlayingTitle || "Sin reproducción");
-      setText("w-np-artist-" + id, liveState.nowPlayingArtist || "Spotify · Music");
+      setText("w-np-time-" + id, dur > 0 ? (formatMMSS(pos) + " / " + formatMMSS(dur)) : (liveState.isPlaying ? "LIVE" : "PAUSE"));
+      setText("w-np-title-" + id, liveState.nowPlayingTitle || tr("noPlay"));
+      setText("w-np-artist-" + id, liveState.nowPlayingArtist || "Spotify · YouTube · Music");
       var artBox = document.getElementById("w-np-art-" + id);
       if (artBox) {
         var artUrl = liveState.nowPlayingArtworkURL || "";
@@ -4103,6 +4348,64 @@ function updateLiveWidgetsInPlace() {
       }
       var litCount = dur > 0 ? Math.round((pos / dur) * 20) : (liveState.isPlaying ? 9 : 0);
       setSegmentsLit("w-np-seg-" + id, 20, litCount);
+
+    } else if (w.type === "mediaHub") {
+      var mhSrc = mediaHubSourceMap[id] || "auto";
+      var effMode = mhSrc;
+      if (mhSrc === "auto") {
+        if (liveState.nowPlayingApp === "YouTube" || (!liveState.spotifyPlaying && liveState.youtubeActive)) effMode = "youtube";
+        else effMode = "spotify";
+      }
+      var mhTitle = liveState.nowPlayingTitle || tr("noPlay");
+      var mhSub = liveState.nowPlayingArtist || "Spotify · YouTube";
+      if (effMode === "youtube" && liveState.youtubeActive) {
+        mhTitle = liveState.youtubeTitle || mhTitle;
+        mhSub = "YouTube · " + (liveState.youtubeBrowser || "Browser");
+      }
+      setText("w-mh-badge-" + id, effMode === "youtube" ? "YOUTUBE STUDIO · EN VIVO" : "SPOTIFY STUDIO · EN VIVO");
+      setText("w-mh-title-" + id, mhTitle);
+      setText("w-mh-sub-" + id, mhSub);
+      var mPos = liveState.trackPosition || 0, mDur = liveState.trackDuration || 0;
+      setText("w-mh-time-" + id, (effMode === "spotify" && mDur > 0) ? (formatMMSS(mPos) + " / " + formatMMSS(mDur)) : (liveState.isPlaying ? "LIVE" : "PAUSE"));
+      var mhArt = document.getElementById("w-mh-art-" + id);
+      if (mhArt) {
+        var mArtUrl = (effMode === "spotify") ? (liveState.nowPlayingArtworkURL || "") : "";
+        if (mArtUrl.length > 5 && mhArt.getAttribute("data-art") !== mArtUrl) {
+          mhArt.setAttribute("data-art", mArtUrl);
+          mhArt.innerHTML = '<img src="' + escapeAttr(mArtUrl) + '" style="width:100%;height:100%;object-fit:cover;display:block;" alt="">';
+        } else if (!mArtUrl) {
+          mhArt.removeAttribute("data-art");
+          mhArt.innerHTML = '<div style="width:100%;height:100%;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;color:' + (effMode === "youtube" ? "#FF3B1F" : "#1ED760") + ';">' + renderSVG(effMode === "youtube" ? "video" : "music") + '</div>';
+        }
+      }
+      var mhLit = (effMode === "spotify" && mDur > 0) ? Math.round((mPos / mDur) * 24) : (liveState.isPlaying ? 12 : 0);
+      setSegmentsLit("w-mh-seg-" + id, 24, mhLit);
+
+      var exEl = document.getElementById("w-mh-extras-" + id);
+      if (exEl) {
+        var exKey = effMode + ":" + (!!liveState.spotifyShuffle) + ":" + (!!liveState.spotifyRepeat) + ":" + (liveState.spotifyVolume || 80) + ":" + ytSpeedCycle;
+        if (exEl.getAttribute("data-key") !== exKey) {
+          exEl.setAttribute("data-key", exKey);
+          if (effMode === "youtube") {
+            exEl.innerHTML = ''
+              + '<span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'ytCaptions\', 0)" style="flex:1; text-align:center;">CC SUBS</span>'
+              + '<span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'ytTheater\', 0)" style="flex:1; text-align:center;">TEATRO</span>'
+              + '<span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'ytFullscreen\', 0)" style="flex:1; text-align:center;">FULL</span>'
+              + '<span class="mini-btn" onclick="cycleYTSpeed(\'' + id + '\')" style="flex:1; text-align:center;">' + ytSpeedCycle + '&times; VEL</span>'
+              + '<span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'openYouTube\', 0)" style="flex:1.1; text-align:center; border-color:#FF3B1F; color:#FF3B1F;">YOUTUBE &#8599;</span>';
+          } else {
+            var shOn = !!liveState.spotifyShuffle;
+            var rpOn = !!liveState.spotifyRepeat;
+            var sVol = (typeof liveState.spotifyVolume === "number") ? liveState.spotifyVolume : 80;
+            exEl.innerHTML = ''
+              + '<span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'toggleShuffle\', 0)" style="flex:1; text-align:center;' + (shOn ? ' background:#1ED760; color:#0A0A0A; border-color:#1ED760;' : '') + '">SHUFFLE</span>'
+              + '<span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'toggleRepeat\', 0)" style="flex:1; text-align:center;' + (rpOn ? ' background:#1ED760; color:#0A0A0A; border-color:#1ED760;' : '') + '">REPEAT</span>'
+              + '<span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'spotifyVolDelta\', -10)" style="flex:0.8; text-align:center;">VOL &minus;</span>'
+              + '<span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'spotifyVolDelta\', 10)" style="flex:1; text-align:center;">VOL+ ' + sVol + '%</span>'
+              + '<span class="mini-btn" onclick="sendMediaHub(\'' + id + '\', \'openSpotify\', 0)" style="flex:1.1; text-align:center; border-color:#1ED760; color:#1ED760;">SPOTIFY &#8599;</span>';
+          }
+        }
+      }
 
     } else if (w.type === "levelMeter") {
       var peak = isMicMuted ? 0 : (liveState.micPeakLevel || 0);
@@ -4452,6 +4755,29 @@ setInterval(function() {
     });
   }
 }, 1000);
+
+function setMediaHubSource(id, src) {
+  mediaHubSourceMap[id] = src;
+  playClickBeep(610);
+  renderCurrentPageGrid();
+}
+
+function sendMediaHub(id, op, val) {
+  playClickBeep(560);
+  var src = mediaHubSourceMap[id] || "auto";
+  sendCommand({ kind: "mediaHub", source: src, op: op, value: val || 0 });
+}
+
+function cycleYTSpeed(id) {
+  var order = [1.0, 1.25, 1.5, 2.0];
+  var next = 1.0;
+  for (var i = 0; i < order.length; i++) {
+    if (order[i] === ytSpeedCycle) { next = order[(i + 1) % order.length]; break; }
+  }
+  ytSpeedCycle = next;
+  sendMediaHub(id, "ytSpeed", next);
+  updateLiveWidgetsInPlace();
+}
 
 initToken();
 fetchBootstrap();

@@ -5,10 +5,23 @@ import UniformTypeIdentifiers
 public enum StudioTab: String, CaseIterable, Identifiable {
     case editor = "01 · EDITOR DE PANEL"
     case themes = "02 · TEMAS (10)"
-    case libraries = "03 · LIBRERÍAS (27)"
-    case settings = "04 · PRO Y VINCULAR"
+    case libraries = "03 · LIBRERÍAS (28)"
+    case settings = "04 · PRO Y SEGURIDAD"
 
     public var id: String { rawValue }
+
+    public func localizedTitle(for lang: AppLanguage) -> String {
+        switch self {
+        case .editor:
+            return TactoL10n.tr(lang, es: "01 · EDITOR DE PANEL", en: "01 · DECK EDITOR", fr: "01 · ÉDITEUR", de: "01 · DECK-EDITOR", pt: "01 · EDITOR DE PAINEL")
+        case .themes:
+            return TactoL10n.tr(lang, es: "02 · TEMAS (10)", en: "02 · THEMES (10)", fr: "02 · THÈMES (10)", de: "02 · THEMEN (10)", pt: "02 · TEMAS (10)")
+        case .libraries:
+            return TactoL10n.tr(lang, es: "03 · LIBRERÍAS (28)", en: "03 · LIBRARIES (28)", fr: "03 · BIBLIOTHÈQUES (28)", de: "03 · BIBLIOTHEKEN (28)", pt: "03 · BIBLIOTECAS (28)")
+        case .settings:
+            return TactoL10n.tr(lang, es: "04 · PRO Y SEGURIDAD", en: "04 · PRO & SECURITY", fr: "04 · PRO & SÉCURITÉ", de: "04 · PRO & SICHERHEIT", pt: "04 · PRO E SEGURANÇA")
+        }
+    }
 }
 
 public final class StudioUIState: ObservableObject {
@@ -114,7 +127,7 @@ public struct StudioEditorView: View {
                                 Circle().fill(signalCol).frame(width: 6, height: 6)
                                     .shadow(color: signalCol, radius: 4)
                             }
-                            Text(tab.rawValue)
+                            Text(tab.localizedTitle(for: store.config.effectiveLanguage))
                                 .font(.system(size: 11, weight: isOn ? .bold : .medium, design: .monospaced))
                                 .tracking(0.8)
                         }
@@ -1062,6 +1075,48 @@ public struct StudioEditorView: View {
                         RoundedRectangle(cornerRadius: 1)
                             .fill(i < 7 ? fg : fg.opacity(0.18))
                             .frame(height: 3)
+                    }
+                }
+            }
+            .foregroundColor(fg)
+            .padding(10)
+
+        case .mediaHub:
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Text("SPOTIFY & YOUTUBE")
+                        .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                    Spacer()
+                    Text("AUTO")
+                        .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Color(hex: "#1ED760").opacity(0.22))
+                        .cornerRadius(4)
+                    Text("YT")
+                        .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(signalCol.opacity(0.22))
+                        .cornerRadius(4)
+                }
+                Spacer()
+                Text(store.liveState.nowPlayingTitle)
+                    .font(.system(size: 13, weight: .bold))
+                    .lineLimit(1)
+                Text(store.liveState.nowPlayingArtist.isEmpty ? "Spotify · YouTube · Music" : store.liveState.nowPlayingArtist)
+                    .font(.system(size: 10))
+                    .opacity(0.68)
+                    .lineLimit(1)
+                Spacer()
+                HStack(spacing: 8) {
+                    ForEach(["backward.end.fill", "gobackward.10", "playpause.fill", "goforward.10", "forward.end.fill", "shuffle", "captions.bubble"], id: \.self) { sym in
+                        Image(systemName: sym)
+                            .font(.system(size: 11, weight: .bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                            .background(fg.opacity(0.10))
+                            .cornerRadius(5)
                     }
                 }
             }
@@ -2879,6 +2934,73 @@ public struct StudioEditorView: View {
                                 .controlSize(.small)
                             }
                         }
+                    }
+                }
+
+                carbonCard(title: "[🛡️ SEGURIDAD REFORZADA, PANTALLA ACTIVA EN LAN E IDIOMA MULTI-LANGUAGE]") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 18) {
+                            Picker("🌐 Idioma / Language:", selection: Binding(
+                                get: { store.config.effectiveLanguage },
+                                set: { store.config.effectiveLanguage = $0 }
+                            )) {
+                                ForEach(AppLanguage.allCases) { lang in
+                                    Text(lang.displayName).tag(lang)
+                                }
+                            }
+                            .frame(width: 280)
+
+                            Picker("🔒 Ámbito de Red:", selection: Binding(
+                                get: { store.config.effectiveNetworkScope },
+                                set: {
+                                    store.config.effectiveNetworkScope = $0
+                                    if store.serverRunning { PadWebServer.shared.start() }
+                                }
+                            )) {
+                                ForEach(NetworkSecurityScope.allCases) { sc in
+                                    Text(sc.displayName).tag(sc)
+                                }
+                            }
+                            .frame(maxWidth: 460)
+
+                            Spacer()
+                        }
+
+                        HStack(spacing: 22) {
+                            Toggle("🔆 Mantener pantalla encendida en tablet/móvil (bloqueado automáticamente fuera de tu Wi-Fi local)", isOn: $store.config.keepAwakeOnPad)
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+
+                        HStack(spacing: 22) {
+                            Toggle("Permitir botones con scripts AppleScript / Shell", isOn: Binding(
+                                get: { store.config.effectiveAllowCustomScripts },
+                                set: { store.config.effectiveAllowCustomScripts = $0 }
+                            ))
+                            .font(.system(size: 11.5))
+
+                            Toggle("Permitir descarga de archivos de usuario (Tacto Drop / Spotlight)", isOn: Binding(
+                                get: { store.config.effectiveAllowFileDownloads },
+                                set: { store.config.effectiveAllowFileDownloads = $0 }
+                            ))
+                            .font(.system(size: 11.5))
+
+                            Spacer()
+
+                            Button(action: { store.revokeAllDevices() }) {
+                                Text("🚨 Revocar Todos (\(store.config.pairedDevices.count)) y Rotar PIN")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(signalCol)
+                                    .cornerRadius(7)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Text("Protecciones activas de serie: Tokens CSPRNG de 256 bits en tiempo constante · Filtro TCP contra IPs públicas · Protección Anti-CSRF y Anti-DNS-Rebinding (validación estricta de Host y Origin) · Bloqueo de carpetas ocultas (.ssh, .config, ~/Library) · Pantalla activa restringida exclusivamente a tu red local.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(Color(hex: "#3DDC84"))
                     }
                 }
 

@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import AppKit
 import CoreImage
+import Security
 
 public final class AppStateStore: ObservableObject {
     public static let shared = AppStateStore()
@@ -28,8 +29,8 @@ public final class AppStateStore: ObservableObject {
     /// Unique build/process stamp so open tablet tabs auto-reload smoothly when Tacto.app updates
     public let serverBuildId: String = "v5-\(Int(Date().timeIntervalSince1970))"
 
-    /// One-time local preview token so clicking "Abrir Pad Web" on the Mac works immediately
-    public let localPreviewToken: String = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    /// One-time local preview token (256-bit CSPRNG) so clicking "Abrir Pad Web" on the Mac works immediately
+    public let localPreviewToken: String = AppStateStore.generateSecureTokenHex(byteCount: 32)
 
     public var onConfigChanged: (() -> Void)?
     public var onLiveStateChanged: ((LiveSystemState) -> Void)?
@@ -149,6 +150,16 @@ public final class AppStateStore: ObservableObject {
                 changed = true
             }
 
+            // Non-destructive v8 upgrade: add dedicated Spotify & YouTube Studio page!
+            if (loaded.schemaVersion ?? 1) < 8 {
+                loaded.schemaVersion = 8
+                if !loaded.pages.contains(where: { $0.items.contains(where: { $0.widget?.type == .mediaHub }) }) {
+                    let mediaHubPage = LibrariesAndDefaults.spotifyYouTubeLibrary.buildPage(nil)
+                    loaded.pages.insert(mediaHubPage, at: min(1, loaded.pages.count))
+                }
+                changed = true
+            }
+
             if changed, let encoded = try? JSONEncoder().encode(loaded) {
                 try? encoded.write(to: configFileURL, options: .atomic)
             }
@@ -193,9 +204,37 @@ public final class AppStateStore: ObservableObject {
     }
 
     public func regeneratePin() {
-        let num = Int.random(in: 100_000...999_999)
+        var val: UInt32 = 0
+        let status = withUnsafeMutableBytes(of: &val) { ptr in
+            SecRandomCopyBytes(kSecRandomDefault, 4, ptr.baseAddress!)
+        }
+        let num: Int
+        if status == errSecSuccess {
+            num = 100_000 + Int(val % 900_000)
+        } else {
+            num = Int.random(in: 100_000...999_999)
+        }
         pairingPin = String(num)
         pinExpiresAt = Date().addingTimeInterval(300)
+    }
+
+    public static func generateSecureTokenHex(byteCount: Int = 32) -> String {
+        var bytes = [UInt8](repeating: 0, count: byteCount)
+        if SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess {
+            return bytes.map { String(format: "%02x", $0) }.joined()
+        }
+        return UUID().uuidString.replacingOccurrences(of: "-", with: "") + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    }
+
+    public static func constantTimeEquals(_ a: String, _ b: String) -> Bool {
+        let aBytes = Array(a.utf8)
+        let bBytes = Array(b.utf8)
+        guard aBytes.count == bBytes.count && !aBytes.isEmpty else { return false }
+        var diff: UInt8 = 0
+        for i in 0..<aBytes.count {
+            diff |= (aBytes[i] ^ bBytes[i])
+        }
+        return diff == 0
     }
 
     private func startTimersAndAppWatcher() {
@@ -236,23 +275,28 @@ public final class AppStateStore: ObservableObject {
         }
     }
 
-    // MARK: - Pairing Validation
+    // MARK: - Pairing Validation (Constant-Time CSPRNG Tokens)
 
-    public func isTokenAuthorized(_ token: String?) -> Bool {
-        if !config.requirePairingPin { return true }
-        guard let token = token, !token.isEmpty else { return false }
-        if token == localPreviewToken { return true }
-        return config.pairedDevices.contains(where: { $0.token == token })
+    public func isTokenAuthorized(_ token: String?, forceRequirePin: Bool = false) -> Bool {
+        if !config.requirePairingPin && !forceRequirePin { return true }
+        guard let token = token, token.count >= 24 else { return false }
+        if Self.constantTimeEquals(token, localPreviewToken) { return true }
+        for dev in config.pairedDevices {
+            if Self.constantTimeEquals(token, dev.token) {
+                return true
+            }
+        }
+        return false
     }
 
     public func verifyPinAndPair(pin: String, deviceName: String, remoteAddr: String, userAgent: String) -> String? {
         let clean = pin.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard clean == pairingPin else { return nil }
-        let token = UUID().uuidString.replacingOccurrences(of: "-", with: "") + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        guard Date() < pinExpiresAt, Self.constantTimeEquals(clean, pairingPin) else { return nil }
+        let token = Self.generateSecureTokenHex(byteCount: 32)
         let device = PairedDevice(
-            name: deviceName.isEmpty ? inferDeviceName(from: userAgent) : deviceName,
+            name: deviceName.isEmpty ? inferDeviceName(from: userAgent) : String(deviceName.prefix(48)),
             remoteAddress: remoteAddr,
-            userAgent: userAgent,
+            userAgent: String(userAgent.prefix(120)),
             token: token
         )
         config.pairedDevices.append(device)
@@ -262,6 +306,11 @@ public final class AppStateStore: ObservableObject {
 
     public func revokeDevice(id: UUID) {
         config.pairedDevices.removeAll { $0.id == id }
+    }
+
+    public func revokeAllDevices() {
+        config.pairedDevices.removeAll()
+        regeneratePin()
     }
 
     private func inferDeviceName(from ua: String) -> String {
@@ -344,7 +393,8 @@ public final class AppStateStore: ObservableObject {
         filter.setValue("M", forKey: "inputCorrectionLevel")
         guard let ciImage = filter.outputImage else { return nil }
         let scaled = ciImage.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-        let rep = NSCIImageRep(ciImage: scaled)
+        guard let cg = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cg)
         let nsImage = NSImage(size: rep.size)
         nsImage.addRepresentation(rep)
         return nsImage

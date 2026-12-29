@@ -1,5 +1,75 @@
 import Foundation
 
+// MARK: - Multi-Language & Network Security Scope (v8)
+
+public enum AppLanguage: String, Codable, CaseIterable, Identifiable {
+    case auto = "auto"
+    case es = "es"
+    case en = "en"
+    case fr = "fr"
+    case de = "de"
+    case pt = "pt"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .auto: return "🌐 Auto (Sistema / Web)"
+        case .es: return "🇪🇸 Español"
+        case .en: return "🇬🇧 English"
+        case .fr: return "🇫🇷 Français"
+        case .de: return "🇩🇪 Deutsch"
+        case .pt: return "🇵🇹 Português"
+        }
+    }
+
+    public var resolvedCode: String {
+        if self != .auto { return rawValue }
+        let sys = (Locale.preferredLanguages.first ?? "es").lowercased()
+        if sys.hasPrefix("es") { return "es" }
+        if sys.hasPrefix("fr") { return "fr" }
+        if sys.hasPrefix("de") { return "de" }
+        if sys.hasPrefix("pt") { return "pt" }
+        if sys.hasPrefix("en") { return "en" }
+        return "en"
+    }
+}
+
+public enum TactoL10n {
+    public static func tr(
+        _ lang: AppLanguage,
+        es: String,
+        en: String,
+        fr: String? = nil,
+        de: String? = nil,
+        pt: String? = nil
+    ) -> String {
+        switch lang.resolvedCode {
+        case "es": return es
+        case "fr": return fr ?? en
+        case "de": return de ?? en
+        case "pt": return pt ?? es
+        default: return en
+        }
+    }
+}
+
+public enum NetworkSecurityScope: String, Codable, CaseIterable, Identifiable {
+    case lanAndTailscale = "lanAndTailscale"
+    case lanOnly = "lanOnly"
+    case localhostOnly = "localhostOnly"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .lanAndTailscale: return "Wi-Fi Local + Tailscale Cifrado (Recomendado)"
+        case .lanOnly: return "Solo Red Local Wi-Fi / Ethernet (Bloquear exterior)"
+        case .localhostOnly: return "Solo este Mac (127.0.0.1 · Máximo aislamiento)"
+        }
+    }
+}
+
 // MARK: - Themes (10 Original Tacto Hardware Themes + Custom Builder)
 
 public enum ThemeID: String, Codable, CaseIterable, Identifiable {
@@ -426,6 +496,7 @@ public enum WidgetType: String, Codable, CaseIterable, Identifiable {
     case clock = "clock"
     case weather = "weather"
     case nowPlaying = "nowPlaying"
+    case mediaHub = "mediaHub"
     case volume = "volume"
     case monitorDimmer = "monitorDimmer"
     case micLevel = "micLevel"
@@ -451,7 +522,8 @@ public enum WidgetType: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .clock: return "Reloj"
         case .weather: return "Clima y Pronóstico"
-        case .nowPlaying: return "Reproductor de Música"
+        case .nowPlaying: return "Reproductor Compacto"
+        case .mediaHub: return "Spotify & YouTube Studio (Control Completo)"
         case .volume: return "Fader de Volumen Deslizable"
         case .monitorDimmer: return "Brillo de Monitores & Modo Cine 2ª Pantalla"
         case .micLevel: return "Fader de Micro (Abierto/Cerrado)"
@@ -478,6 +550,7 @@ public enum WidgetType: String, Codable, CaseIterable, Identifiable {
         case .clock: return (2, 1)
         case .weather: return (1, 1)
         case .nowPlaying: return (2, 1)
+        case .mediaHub: return (3, 2)
         case .volume: return (1, 3)
         case .monitorDimmer: return (2, 1)
         case .micLevel: return (1, 1)
@@ -790,6 +863,29 @@ public struct AppConfig: Codable, Equatable {
         set { sleepDisplaysWhenTorrentsFinish = newValue }
     }
 
+    // v8 Multi-Language & Security Hardening Settings
+    public var language: AppLanguage? = .auto
+    public var networkScope: NetworkSecurityScope? = .lanAndTailscale
+    public var allowCustomScripts: Bool? = true
+    public var allowRemoteFileDownloads: Bool? = true
+
+    public var effectiveLanguage: AppLanguage {
+        get { language ?? .auto }
+        set { language = newValue }
+    }
+    public var effectiveNetworkScope: NetworkSecurityScope {
+        get { networkScope ?? .lanAndTailscale }
+        set { networkScope = newValue }
+    }
+    public var effectiveAllowCustomScripts: Bool {
+        get { allowCustomScripts ?? true }
+        set { allowCustomScripts = newValue }
+    }
+    public var effectiveAllowFileDownloads: Bool {
+        get { allowRemoteFileDownloads ?? true }
+        set { allowRemoteFileDownloads = newValue }
+    }
+
     public init() {}
 }
 
@@ -925,6 +1021,17 @@ public struct LiveSystemState: Codable, Equatable {
     public var displayCount: Int = 1
     public var screenCaptureAuthorized: Bool = false
     public var accessibilityTrusted: Bool = false
+    public var clientOnLocalLAN: Bool = true
+
+    // Live Spotify & YouTube Dedicated Telemetry
+    public var spotifyRunning: Bool = false
+    public var spotifyPlaying: Bool = false
+    public var spotifyShuffle: Bool = false
+    public var spotifyRepeat: Bool = false
+    public var spotifyVolume: Int = 80
+    public var youtubeActive: Bool = false
+    public var youtubeTitle: String = ""
+    public var youtubeBrowser: String = ""
 
     // Live qBittorrent Telemetry
     public var qbitInstalled: Bool = false

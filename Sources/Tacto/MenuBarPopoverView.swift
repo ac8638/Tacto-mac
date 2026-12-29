@@ -21,6 +21,10 @@ public struct MenuBarPopoverView: View {
     private let ashCol = Color(hex: "#8C8A84")
     private let signalCol = Color(hex: "#FF3B1F")
 
+    private func tr(_ es: String, _ en: String, fr: String? = nil, de: String? = nil, pt: String? = nil) -> String {
+        TactoL10n.tr(store.config.effectiveLanguage, es: es, en: en, fr: fr, de: de, pt: pt)
+    }
+
     public init(onOpenStudio: @escaping () -> Void) {
         self.onOpenStudio = onOpenStudio
     }
@@ -47,12 +51,31 @@ public struct MenuBarPopoverView: View {
                                 .padding(.vertical, 2)
                                 .overlay(Capsule().stroke(Color(hex: "#2EE6D6").opacity(0.55), lineWidth: 1))
                         }
-                        Text("\(store.activeWebSocketCount) dispositivo(s) en vivo · Vía Web")
+                        Text("\(store.activeWebSocketCount) \(tr("dispositivo(s) · Vía Web", "device(s) · Web UI", fr: "appareil(s) · Web", de: "Gerät(e) · Web", pt: "dispositivo(s) · Web"))")
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundColor(ashCol)
                     }
 
                     Spacer()
+
+                    Menu {
+                        ForEach(AppLanguage.allCases) { lang in
+                            Button(lang.displayName) {
+                                store.config.effectiveLanguage = lang
+                            }
+                        }
+                    } label: {
+                        Text("🌐 \(store.config.effectiveLanguage.resolvedCode.uppercased())")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(boneCol)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(carbonBg)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(lineCol, lineWidth: 1))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
 
                     HStack(spacing: 6) {
                         Circle()
@@ -74,7 +97,7 @@ public struct MenuBarPopoverView: View {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 6) {
                         Button(action: { popUI.showTailscaleQR = false }) {
-                            Text("🏠 WI-FI CASA")
+                            Text(tr("🏠 WI-FI CASA", "🏠 HOME WI-FI", fr: "🏠 WI-FI LOCAL", de: "🏠 HEIM-WLAN", pt: "🏠 WI-FI CASA"))
                                 .font(.system(size: 9, weight: .bold, design: .monospaced))
                                 .foregroundColor(!popUI.showTailscaleQR ? voidBg : boneCol)
                                 .frame(maxWidth: .infinity)
@@ -89,7 +112,7 @@ public struct MenuBarPopoverView: View {
                                 Circle()
                                     .fill(store.liveState.tailscaleConnected ? Color(hex: "#3DDC84") : ashCol)
                                     .frame(width: 5.5, height: 5.5)
-                                Text("🌐 FUERA (TAILSCALE)")
+                                Text(tr("🌐 FUERA (TAILSCALE)", "🌐 REMOTE (TAILSCALE)", fr: "🌐 DISTANT (TAILSCALE)", de: "🌐 FERN (TAILSCALE)", pt: "🌐 FORA (TAILSCALE)"))
                                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                             }
                             .foregroundColor(popUI.showTailscaleQR ? voidBg : boneCol)
@@ -179,7 +202,7 @@ public struct MenuBarPopoverView: View {
                             }
 
                             VStack(alignment: .leading, spacing: 7) {
-                                Text("[01] ABRE EN TABLET O MÓVIL")
+                                Text(tr("[01] ABRE EN TABLET O MÓVIL", "[01] OPEN ON TABLET OR PHONE", fr: "[01] OUVRIR SUR TABLETTE/MOBILE", de: "[01] AUF TABLET/HANDY ÖFFNEN", pt: "[01] ABRIR NO TABLET OU CELULAR"))
                                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                                     .tracking(1.1)
                                     .foregroundColor(ashCol)
@@ -224,7 +247,7 @@ public struct MenuBarPopoverView: View {
                 // Step [03] 6 Individual Boxed PIN Digits + Signal Drain Accent
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("[02] CÓDIGO DE VINCULACIÓN")
+                        Text(tr("[02] CÓDIGO DE VINCULACIÓN", "[02] PAIRING PIN CODE", fr: "[02] CODE PIN D'APPAIRAGE", de: "[02] KOPPLUNGS-PIN", pt: "[02] CÓDIGO DE PAREAMENTO"))
                             .font(.system(size: 9, weight: .semibold, design: .monospaced))
                             .tracking(1.1)
                             .foregroundColor(ashCol)
@@ -232,7 +255,7 @@ public struct MenuBarPopoverView: View {
                         Button(action: { store.regeneratePin() }) {
                             HStack(spacing: 3) {
                                 Image(systemName: "arrow.clockwise")
-                                Text("ROTAR")
+                                Text(tr("ROTAR", "ROTATE", fr: "NOUVEAU", de: "NEU", pt: "GIRAR"))
                             }
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
                             .foregroundColor(signalCol)
@@ -409,7 +432,7 @@ public struct MenuBarPopoverView: View {
                 HStack(spacing: 8) {
                     Button(action: onOpenStudio) {
                         HStack {
-                            Text("Abrir Tacto Studio")
+                            Text(tr("Abrir Tacto Studio", "Open Tacto Studio", fr: "Ouvrir Tacto Studio", de: "Tacto Studio öffnen", pt: "Abrir Tacto Studio"))
                                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                             Spacer()
                             Text("→")
@@ -469,7 +492,7 @@ public struct MenuBarPopoverView: View {
 
                     Spacer()
 
-                    Button("Salir") {
+                    Button(tr("Salir", "Quit", fr: "Quitter", de: "Beenden", pt: "Sair")) {
                         NSApplication.shared.terminate(nil)
                     }
                     .buttonStyle(.plain)

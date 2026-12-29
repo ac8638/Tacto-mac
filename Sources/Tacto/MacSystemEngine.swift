@@ -33,7 +33,22 @@ public final class MacSystemEngine {
     private var lastAccessoryCheck: TimeInterval = 0
 
     private var cachedNowPlaying: (title: String, artist: String, app: String, artwork: String, playing: Bool, pos: Double, dur: Double) = ("Listo para reproducir", "", "", "", false, 0, 0)
+    private var cachedSpotifyMeta: (running: Bool, playing: Bool, shuffle: Bool, repeating: Bool, vol: Int) = (false, false, false, false, 80)
+    private var cachedYouTubeMeta: (active: Bool, title: String, browser: String) = (false, "", "")
     private var lastNowPlayingCheck: TimeInterval = 0
+
+    private var approvedSpotlightPaths = Set<String>()
+    private let spotlightPathsLock = NSLock()
+
+    // Native macOS MediaRemote.framework dynamic loader (same API used by Control Center & AirPods!)
+    private typealias MRMediaRemoteSendCommandFn = @convention(c) (UInt32, AnyObject?) -> Bool
+    private lazy var mrSendCommand: MRMediaRemoteSendCommandFn? = {
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY),
+              let sym = dlsym(handle, "MRMediaRemoteSendCommand") else {
+            return nil
+        }
+        return unsafeBitCast(sym, to: MRMediaRemoteSendCommandFn.self)
+    }()
 
     private var cachedWeather: (temp: Double, tMax: Double, tMin: Double, wind: Double, hum: Int, icon: String, condition: String, city: String, loaded: Bool) = (19.0, 23.0, 12.0, 8.0, 48, "sun", "Cargando clima...", "Localizando...", false)
     private var lastWeatherCheck: TimeInterval = 0
@@ -189,6 +204,9 @@ public final class MacSystemEngine {
             return "Webhook → \(action.webhookMethod) \(action.webhookURL)"
 
         case .shellOrAppleScript:
+            guard config.effectiveAllowCustomScripts else {
+                return "Scripts bloqueados en ajustes de seguridad"
+            }
             runCustomScript(kind: action.scriptKind, source: action.scriptSource)
             return "Executed \(action.scriptKind)"
 
@@ -274,16 +292,24 @@ public final class MacSystemEngine {
         }
     }
 
-    // MARK: - Universal Hardware Media & Brightness Keys
+    // MARK: - Universal Hardware Media, MediaRemote & Direct Spotify / YouTube / Music Engine
+
+    @discardableResult
+    private func sendSystemMediaRemoteCommand(_ commandID: UInt32) -> Bool {
+        if let fn = mrSendCommand {
+            return fn(commandID, nil)
+        }
+        return false
+    }
 
     public func executeMediaCommand(_ cmd: MediaCommand) {
         switch cmd {
         case .playPause:
-            postAuxMediaKey(16) // NX_KEYTYPE_PLAY
+            _ = executeMediaHubAction(source: "auto", op: "playPause")
         case .nextTrack:
-            postAuxMediaKey(17) // NX_KEYTYPE_FAST
+            _ = executeMediaHubAction(source: "auto", op: "next")
         case .previousTrack:
-            postAuxMediaKey(18) // NX_KEYTYPE_REWIND
+            _ = executeMediaHubAction(source: "auto", op: "prev")
         case .volumeUp:
             let cur = getOutputVolumeState().volume
             setOutputVolume(min(100, cur + 7))
@@ -299,6 +325,333 @@ public final class MacSystemEngine {
             postAuxMediaKey(2) // NX_KEYTYPE_BRIGHTNESS_UP
         case .brightnessDown:
             postAuxMediaKey(3) // NX_KEYTYPE_BRIGHTNESS_DOWN
+        }
+    }
+
+    @discardableResult
+    public func executeMediaHubAction(source: String = "auto", op: String, value: Double = 0) -> String {
+        recordPadInteraction()
+        let src = source.lowercased()
+
+        // Explicit app launchers
+        if op == "openSpotify" {
+            if FileManager.default.fileExists(atPath: "/Applications/Spotify.app") {
+                launchOrFocusApplication(pathOrName: "/Applications/Spotify.app")
+                return "Spotify abierto"
+            }
+            openURLOrPath("https://open.spotify.com")
+            return "Spotify Web abierto"
+        }
+        if op == "openYouTube" {
+            if cachedYouTubeMeta.active && !cachedYouTubeMeta.browser.isEmpty {
+                focusYouTubeBrowserTab(browserName: cachedYouTubeMeta.browser)
+                return "Pestaña YouTube enfocada"
+            }
+            openURLOrPath("https://www.youtube.com")
+            return "YouTube abierto"
+        }
+
+        // Resolve target when source == "auto"
+        let spotifyUp = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.spotify.client" }
+        let musicUp = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.apple.Music" }
+        let frontBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        let browserBundles: Set<String> = [
+            "com.brave.Browser", "com.google.Chrome", "company.thebrowser.Browser",
+            "com.apple.Safari", "com.microsoft.edgemac", "com.vivaldi.Vivaldi"
+        ]
+
+        let resolvedTarget: String
+        if src == "spotify" || src == "youtube" || src == "music" {
+            resolvedTarget = src
+        } else if browserBundles.contains(frontBundle) && cachedYouTubeMeta.active {
+            resolvedTarget = "youtube"
+        } else if spotifyUp && (cachedSpotifyMeta.playing || cachedNowPlaying.app == "Spotify" || !cachedYouTubeMeta.active) {
+            resolvedTarget = "spotify"
+        } else if cachedYouTubeMeta.active {
+            resolvedTarget = "youtube"
+        } else if musicUp {
+            resolvedTarget = "music"
+        } else {
+            resolvedTarget = "system"
+        }
+
+        // 1. Direct Spotify Control (works in background without stealing focus!)
+        if resolvedTarget == "spotify" {
+            if !spotifyUp && op == "playPause" && FileManager.default.fileExists(atPath: "/Applications/Spotify.app") {
+                launchOrFocusApplication(pathOrName: "/Applications/Spotify.app")
+                return "Abriendo Spotify..."
+            }
+            switch op {
+            case "playPause":
+                runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to playpause")
+                cachedSpotifyMeta.playing.toggle()
+                cachedNowPlaying.playing = cachedSpotifyMeta.playing
+                lastNowPlayingCheck = 0
+                return "Spotify: Play/Pausa"
+            case "next":
+                runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to next track")
+                lastNowPlayingCheck = 0
+                return "Spotify: Siguiente canción"
+            case "prev":
+                runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to previous track")
+                lastNowPlayingCheck = 0
+                return "Spotify: Canción anterior"
+            case "back10":
+                runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to set player position to (player position - 10)")
+                cachedNowPlaying.pos = max(0, cachedNowPlaying.pos - 10)
+                return "Spotify: −10s"
+            case "fwd10":
+                runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to set player position to (player position + 10)")
+                cachedNowPlaying.pos = min(cachedNowPlaying.dur, cachedNowPlaying.pos + 10)
+                return "Spotify: +10s"
+            case "seekPct":
+                seekMediaTrack(fraction: max(0, min(1.0, value / 100.0)))
+                return "Spotify: Salto de tiempo"
+            case "toggleShuffle":
+                let nextVal = !cachedSpotifyMeta.shuffle
+                cachedSpotifyMeta.shuffle = nextVal
+                runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to set shuffling to \(nextVal ? "true" : "false")")
+                return nextVal ? "Spotify: Aleatorio ON" : "Spotify: Aleatorio OFF"
+            case "toggleRepeat":
+                let nextVal = !cachedSpotifyMeta.repeating
+                cachedSpotifyMeta.repeating = nextVal
+                runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to set repeating to \(nextVal ? "true" : "false")")
+                return nextVal ? "Spotify: Repetir ON" : "Spotify: Repetir OFF"
+            case "spotifyVolDelta":
+                let nextVol = max(0, min(100, cachedSpotifyMeta.vol + Int(round(value))))
+                cachedSpotifyMeta.vol = nextVol
+                runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to set sound volume to \(nextVol)")
+                return "Volumen Spotify: \(nextVol)%"
+            case "spotifyVolSet":
+                let nextVol = max(0, min(100, Int(round(value))))
+                cachedSpotifyMeta.vol = nextVol
+                runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to set sound volume to \(nextVol)")
+                return "Volumen Spotify: \(nextVol)%"
+            default:
+                break
+            }
+        }
+
+        // 2. Direct Apple Music Control
+        if resolvedTarget == "music" && musicUp {
+            switch op {
+            case "playPause":
+                runAppleScriptAsync("tell application \"Music\" to playpause")
+                lastNowPlayingCheck = 0
+                return "Music: Play/Pausa"
+            case "next":
+                runAppleScriptAsync("tell application \"Music\" to next track")
+                lastNowPlayingCheck = 0
+                return "Music: Siguiente"
+            case "prev":
+                runAppleScriptAsync("tell application \"Music\" to previous track")
+                lastNowPlayingCheck = 0
+                return "Music: Anterior"
+            case "back10":
+                runAppleScriptAsync("tell application \"Music\" to set player position to (player position - 10)")
+                return "Music: −10s"
+            case "fwd10":
+                runAppleScriptAsync("tell application \"Music\" to set player position to (player position + 10)")
+                return "Music: +10s"
+            case "seekPct":
+                seekMediaTrack(fraction: max(0, min(1.0, value / 100.0)))
+                return "Music: Posición"
+            default:
+                break
+            }
+        }
+
+        // 3. Direct YouTube & YouTube Music Browser Control (Brave, Chrome, Arc, Edge, Vivaldi, Safari)
+        if resolvedTarget == "youtube" {
+            return controlYouTubeInBrowsers(op: op, value: value)
+        }
+
+        // 4. Universal MediaRemote fallback (Control Center / AirPods channel) + HID media keys
+        switch op {
+        case "playPause":
+            if !sendSystemMediaRemoteCommand(2) { postAuxMediaKey(16) }
+            return "Media: Play/Pausa"
+        case "next":
+            if !sendSystemMediaRemoteCommand(4) { postAuxMediaKey(17) }
+            return "Media: Siguiente"
+        case "prev":
+            if !sendSystemMediaRemoteCommand(5) { postAuxMediaKey(18) }
+            return "Media: Anterior"
+        default:
+            return "Media: \(op)"
+        }
+    }
+
+    private func focusYouTubeBrowserTab(browserName: String) {
+        let isSafari = (browserName == "Safari")
+        let script: String
+        if isSafari {
+            script = """
+            tell application "Safari"
+                activate
+                repeat with w in windows
+                    set tIdx to 0
+                    repeat with t in tabs of w
+                        set tIdx to tIdx + 1
+                        set u to URL of t
+                        if u contains "youtube.com" or u contains "youtu.be" then
+                            set current tab of w to t
+                            set index of w to 1
+                            return "OK"
+                        end if
+                    end repeat
+                end repeat
+            end tell
+            """
+        } else {
+            script = """
+            tell application "\(browserName)"
+                activate
+                repeat with w in windows
+                    set tIdx to 0
+                    repeat with t in tabs of w
+                        set tIdx to tIdx + 1
+                        set u to URL of t
+                        if u contains "youtube.com" or u contains "youtu.be" then
+                            set active tab index of w to tIdx
+                            set index of w to 1
+                            return "OK"
+                        end if
+                    end repeat
+                end repeat
+            end tell
+            """
+        }
+        _ = runProcessCapture("/usr/bin/osascript", ["-e", script])
+    }
+
+    private func controlYouTubeInBrowsers(op: String, value: Double) -> String {
+        let chromiumBrowsers = ["Brave Browser", "Google Chrome", "Arc", "Microsoft Edge", "Vivaldi"]
+        let runningNames = Set(NSWorkspace.shared.runningApplications.compactMap { $0.localizedName })
+        let activeBrowser: String = (!cachedYouTubeMeta.browser.isEmpty && runningNames.contains(cachedYouTubeMeta.browser))
+            ? cachedYouTubeMeta.browser
+            : (chromiumBrowsers.first(where: { runningNames.contains($0) }) ?? (runningNames.contains("Safari") ? "Safari" : ""))
+
+        // Build optional zero-focus JavaScript snippet (works silently in background if "Allow JS from Apple Events" is enabled)
+        var jsSnippet = ""
+        switch op {
+        case "playPause":
+            jsSnippet = "(function(){var v=document.querySelector('video');if(!v)return 'NO';if(v.paused)v.play();else v.pause();return 'OK';})()"
+        case "next":
+            jsSnippet = "(function(){var b=document.querySelector('.ytp-next-button, tp-yt-paper-icon-button.next-button');if(b){b.click();return 'OK';}return 'NO';})()"
+        case "prev":
+            jsSnippet = "(function(){var b=document.querySelector('.ytp-prev-button, tp-yt-paper-icon-button.previous-button');if(b){b.click();return 'OK';}var v=document.querySelector('video');if(v){v.currentTime=0;return 'OK';}return 'NO';})()"
+        case "back10":
+            jsSnippet = "(function(){var v=document.querySelector('video');if(!v)return 'NO';v.currentTime=Math.max(0,v.currentTime-10);return 'OK';})()"
+        case "fwd10":
+            jsSnippet = "(function(){var v=document.querySelector('video');if(!v)return 'NO';v.currentTime=Math.min(v.duration||999999,v.currentTime+10);return 'OK';})()"
+        case "seekPct":
+            let frac = max(0.0, min(1.0, value / 100.0))
+            jsSnippet = "(function(){var v=document.querySelector('video');if(!v||!v.duration)return 'NO';v.currentTime=v.duration*\(frac);return 'OK';})()"
+        case "ytMute":
+            jsSnippet = "(function(){var v=document.querySelector('video');if(!v)return 'NO';v.muted=!v.muted;return 'OK';})()"
+        case "ytCaptions":
+            jsSnippet = "(function(){var b=document.querySelector('.ytp-subtitles-button');if(b){b.click();return 'OK';}return 'NO';})()"
+        case "ytSpeed":
+            let spd = max(0.5, min(2.5, value > 0 ? value : 1.0))
+            jsSnippet = "(function(){var v=document.querySelector('video');if(!v)return 'NO';v.playbackRate=\(spd);return 'OK';})()"
+        default:
+            break
+        }
+
+        if !activeBrowser.isEmpty && !jsSnippet.isEmpty {
+            let escapedJS = jsSnippet.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            let appleScript: String
+            if activeBrowser == "Safari" {
+                appleScript = """
+                tell application "Safari"
+                    repeat with w in windows
+                        repeat with t in tabs of w
+                            if (URL of t contains "youtube.com" or URL of t contains "youtu.be") then
+                                try
+                                    return do JavaScript "\(escapedJS)" in t
+                                end try
+                            end if
+                        end repeat
+                    end repeat
+                end tell
+                return "ERR"
+                """
+            } else {
+                appleScript = """
+                tell application "\(activeBrowser)"
+                    repeat with w in windows
+                        repeat with t in tabs of w
+                            if (URL of t contains "youtube.com" or URL of t contains "youtu.be") then
+                                try
+                                    return execute t javascript "\(escapedJS)"
+                                end try
+                            end if
+                        end repeat
+                    end repeat
+                end tell
+                return "ERR"
+                """
+            }
+            let res = runProcessCapture("/usr/bin/osascript", ["-e", appleScript]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if res == "OK" {
+                lastNowPlayingCheck = 0
+                return "YouTube: \(op)"
+            }
+        }
+
+        // Tier 2: Background MediaRemote for Play/Pause/Next/Prev when browser registered NowPlaying session!
+        if op == "playPause" && sendSystemMediaRemoteCommand(2) {
+            cachedNowPlaying.playing.toggle()
+            return "YouTube: Play/Pausa"
+        }
+
+        // Tier 3: Focus YouTube tab in browser and trigger official YouTube keyboard shortcut
+        guard !activeBrowser.isEmpty else {
+            openURLOrPath("https://www.youtube.com")
+            return "Abriendo YouTube..."
+        }
+        focusYouTubeBrowserTab(browserName: activeBrowser)
+        usleep(65_000)
+
+        switch op {
+        case "playPause":
+            sendKeyboardShortcut(key: "k", modifiers: [])
+            return "YouTube: Play/Pausa (K)"
+        case "next":
+            sendKeyboardShortcut(key: "n", modifiers: ["shift"])
+            return "YouTube: Siguiente vídeo (⇧N)"
+        case "prev":
+            sendKeyboardShortcut(key: "p", modifiers: ["shift"])
+            return "YouTube: Vídeo anterior (⇧P)"
+        case "back10":
+            sendKeyboardShortcut(key: "j", modifiers: [])
+            return "YouTube: −10s (J)"
+        case "fwd10":
+            sendKeyboardShortcut(key: "l", modifiers: [])
+            return "YouTube: +10s (L)"
+        case "ytMute":
+            sendKeyboardShortcut(key: "m", modifiers: [])
+            return "YouTube: Silenciar (M)"
+        case "ytCaptions":
+            sendKeyboardShortcut(key: "c", modifiers: [])
+            return "YouTube: Subtítulos (C)"
+        case "ytTheater":
+            sendKeyboardShortcut(key: "t", modifiers: [])
+            return "YouTube: Modo Cine (T)"
+        case "ytFullscreen":
+            sendKeyboardShortcut(key: "f", modifiers: [])
+            return "YouTube: Pantalla completa (F)"
+        case "ytSpeed":
+            if value > 1.05 {
+                sendKeyboardShortcut(key: ".", modifiers: ["shift"])
+                return "YouTube: Velocidad +"
+            } else {
+                sendKeyboardShortcut(key: ",", modifiers: ["shift"])
+                return "YouTube: Velocidad −"
+            }
+        default:
+            return "YouTube: \(op)"
         }
     }
 
@@ -941,6 +1294,15 @@ public final class MacSystemEngine {
         state.trackPosition = np.pos
         state.trackDuration = np.dur
 
+        state.spotifyRunning = cachedSpotifyMeta.running
+        state.spotifyPlaying = cachedSpotifyMeta.playing
+        state.spotifyShuffle = cachedSpotifyMeta.shuffle
+        state.spotifyRepeat = cachedSpotifyMeta.repeating
+        state.spotifyVolume = cachedSpotifyMeta.vol
+        state.youtubeActive = cachedYouTubeMeta.active
+        state.youtubeTitle = cachedYouTubeMeta.title
+        state.youtubeBrowser = cachedYouTubeMeta.browser
+
         let weatherWidget = config.pages.flatMap { $0.items }.compactMap { $0.widget }.first(where: { $0.type == .weather })
         if let w = weatherWidget {
             if w.weatherAutoLocate || w.weatherCity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1185,14 +1547,28 @@ public final class MacSystemEngine {
 
     private func readNowPlayingThrottled() -> (title: String, artist: String, app: String, artwork: String, playing: Bool, pos: Double, dur: Double) {
         let now = Date().timeIntervalSince1970
-        guard now - lastNowPlayingCheck > 2.0 else { return cachedNowPlaying }
+        guard now - lastNowPlayingCheck > 1.8 else { return cachedNowPlaying }
         lastNowPlayingCheck = now
 
         DispatchQueue.global(qos: .utility).async {
-            let script = """
-            if application "Spotify" is running then
+            let runningBundles = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleIdentifier })
+            let runningNames = Set(NSWorkspace.shared.runningApplications.compactMap { $0.localizedName })
+
+            var spFound = false
+            var spPlaying = false
+            var spTitle = ""
+            var spArtist = ""
+            var spPos: Double = 0
+            var spDur: Double = 0
+            var spArt = ""
+
+            if runningBundles.contains("com.spotify.client") {
+                let spScript = """
                 tell application "Spotify"
                     set pState to player state as string
+                    set shuf to shuffling
+                    set rep to repeating
+                    set sVol to sound volume
                     if pState is "playing" or pState is "paused" then
                         set tName to name of current track
                         set tArtist to artist of current track
@@ -1202,11 +1578,91 @@ public final class MacSystemEngine {
                         try
                             set tArt to artwork url of current track
                         end try
-                        return "Spotify||" & pState & "||" & tName & "||" & tArtist & "||" & tPos & "||" & tDur & "||" & tArt
+                        return pState & "||" & tName & "||" & tArtist & "||" & tPos & "||" & tDur & "||" & tArt & "||" & shuf & "||" & rep & "||" & sVol
                     end if
+                    return "stopped||||||||||||" & shuf & "||" & rep & "||" & sVol
                 end tell
-            end if
-            if application "Music" is running then
+                """
+                let out = self.runProcessCapture("/usr/bin/osascript", ["-e", spScript]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let parts = out.components(separatedBy: "||")
+                if parts.count >= 9 {
+                    spPlaying = parts[0].lowercased() == "playing"
+                    spTitle = parts[1]
+                    spArtist = parts[2]
+                    spPos = Double(parts[3].replacingOccurrences(of: ",", with: ".")) ?? 0
+                    spDur = Double(parts[4].replacingOccurrences(of: ",", with: ".")) ?? 0
+                    spArt = parts[5]
+                    let shuf = parts[6].lowercased() == "true"
+                    let rep = parts[7].lowercased() == "true"
+                    let vol = Int(parts[8]) ?? 80
+                    self.cachedSpotifyMeta = (true, spPlaying, shuf, rep, vol)
+                    spFound = !spTitle.isEmpty
+                } else {
+                    self.cachedSpotifyMeta.running = true
+                }
+            } else {
+                self.cachedSpotifyMeta = (false, false, false, false, 80)
+            }
+
+            // Detect open YouTube / YouTube Music tab across running browsers (works WITHOUT "Allow JS from Apple Events"!)
+            var ytActive = false
+            var ytTitle = ""
+            var ytBrowser = ""
+            let candidateBrowsers = ["Brave Browser", "Google Chrome", "Arc", "Safari", "Microsoft Edge", "Vivaldi"]
+            for bName in candidateBrowsers where runningNames.contains(bName) {
+                let bScript = """
+                tell application "\(bName)"
+                    repeat with w in windows
+                        repeat with t in tabs of w
+                            set u to URL of t
+                            if u contains "youtube.com/watch" or u contains "youtube.com/shorts" or u contains "music.youtube.com" or u contains "youtu.be/" then
+                                if bNameIsSafari then
+                                    return name of t
+                                end if
+                            end if
+                        end repeat
+                    end repeat
+                end tell
+                """
+                let realScript: String
+                if bName == "Safari" {
+                    realScript = bScript.replacingOccurrences(of: "if bNameIsSafari then\n                                    return name of t\n                                end if", with: "return name of t")
+                } else {
+                    realScript = bScript.replacingOccurrences(of: "if bNameIsSafari then\n                                    return name of t\n                                end if", with: "return title of t")
+                }
+                let rawTitle = self.runProcessCapture("/usr/bin/osascript", ["-e", realScript]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !rawTitle.isEmpty {
+                    var clean = rawTitle
+                        .replacingOccurrences(of: " - YouTube Music", with: "")
+                        .replacingOccurrences(of: " - YouTube", with: "")
+                    if clean.hasPrefix("("), let closeParen = clean.firstIndex(of: ")"),
+                       clean.distance(from: clean.startIndex, to: closeParen) <= 4 {
+                        clean = String(clean[clean.index(after: closeParen)...]).trimmingCharacters(in: .whitespaces)
+                    }
+                    ytActive = true
+                    ytTitle = clean.isEmpty ? "YouTube en reproducción" : clean
+                    ytBrowser = bName
+                    break
+                }
+            }
+            self.cachedYouTubeMeta = (ytActive, ytTitle, ytBrowser)
+
+            // Priority: Actively playing Spotify -> Open YouTube Video -> Paused Spotify -> Apple Music
+            if spFound && spPlaying {
+                self.cachedNowPlaying = (spTitle, spArtist, "Spotify", spArt, true, spPos, spDur)
+                return
+            }
+            if ytActive {
+                self.cachedNowPlaying = (ytTitle, "YouTube · \(ytBrowser)", "YouTube", "", true, 0, 0)
+                return
+            }
+            if spFound {
+                self.cachedNowPlaying = (spTitle, spArtist, "Spotify", spArt, false, spPos, spDur)
+                return
+            }
+
+            if runningBundles.contains("com.apple.Music") {
+                let mScript = """
                 tell application "Music"
                     set pState to player state as string
                     if pState is "playing" or pState is "paused" then
@@ -1215,29 +1671,26 @@ public final class MacSystemEngine {
                             set tArtist to artist of current track
                             set tPos to player position
                             set tDur to duration of current track
-                            return "Music||" & pState & "||" & tName & "||" & tArtist & "||" & tPos & "||" & tDur & "||"
+                            return pState & "||" & tName & "||" & tArtist & "||" & tPos & "||" & tDur
                         end try
                     end if
                 end tell
-            end if
-            return "NONE"
-            """
-            let out = self.runProcessCapture("/usr/bin/osascript", ["-e", script]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if out != "NONE" && out.contains("||") {
-                let parts = out.components(separatedBy: "||")
-                if parts.count >= 6 {
-                    let app = parts[0]
-                    let playing = parts[1].lowercased() == "playing"
-                    let title = parts[2]
-                    let artist = parts[3]
-                    let pos = Double(parts[4].replacingOccurrences(of: ",", with: ".")) ?? 0
-                    let dur = Double(parts[5].replacingOccurrences(of: ",", with: ".")) ?? 0
-                    let art = parts.count >= 7 ? parts[6] : ""
-                    self.cachedNowPlaying = (title, artist, app, art, playing, pos, dur)
-                    return
+                return "NONE"
+                """
+                let out = self.runProcessCapture("/usr/bin/osascript", ["-e", mScript]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if out != "NONE" && out.contains("||") {
+                    let parts = out.components(separatedBy: "||")
+                    if parts.count >= 5 {
+                        let playing = parts[0].lowercased() == "playing"
+                        let pos = Double(parts[3].replacingOccurrences(of: ",", with: ".")) ?? 0
+                        let dur = Double(parts[4].replacingOccurrences(of: ",", with: ".")) ?? 0
+                        self.cachedNowPlaying = (parts[1], parts[2], "Music", "", playing, pos, dur)
+                        return
+                    }
                 }
             }
-            self.cachedNowPlaying = ("Sin reproducción", "Spotify · Music · Web", "macOS", "", false, 0, 0)
+
+            self.cachedNowPlaying = ("Sin reproducción", "Spotify · YouTube · Music", "macOS", "", false, 0, 0)
         }
         return cachedNowPlaying
     }
@@ -2992,8 +3445,44 @@ public final class MacSystemEngine {
         return readDownloadableFile(atPath: path)
     }
 
-    public func readDownloadableFile(atPath path: String) -> (url: URL, data: Data, mime: String)? {
-        let url = URL(fileURLWithPath: path)
+    private func isSafeUserMediaPath(_ rawPath: String, allowApps: Bool = false) -> Bool {
+        let resolved = URL(fileURLWithPath: rawPath).resolvingSymlinksInPath().path
+        guard !resolved.isEmpty else { return false }
+
+        // Block any hidden dotfiles/folders (.ssh, .config, .gnupg, .aws, .env, etc.) and system/Library folders
+        let components = resolved.split(separator: "/")
+        for comp in components where comp.hasPrefix(".") {
+            return false
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
+        let forbiddenPrefixes = [
+            "\(home)/Library", "/Library", "/System", "/private", "/etc", "/var", "/usr", "/bin", "/sbin", "/dev"
+        ]
+        for prefix in forbiddenPrefixes where resolved.hasPrefix(prefix) {
+            return false
+        }
+        if !allowApps && resolved.lowercased().hasSuffix(".app") {
+            return false
+        }
+
+        spotlightPathsLock.lock()
+        let wasInSpotlight = approvedSpotlightPaths.contains(resolved) || approvedSpotlightPaths.contains(rawPath)
+        spotlightPathsLock.unlock()
+        if wasInSpotlight { return true }
+
+        let allowedRoots = [
+            "\(home)/Downloads/", "\(home)/Desktop/", "\(home)/Pictures/",
+            "\(home)/Movies/", "\(home)/Music/", "\(home)/Documents/", "/Volumes/"
+        ]
+        if allowApps && resolved.hasPrefix("/Applications/") { return true }
+        return allowedRoots.contains(where: { resolved.hasPrefix($0) })
+    }
+
+    public func readDownloadableFile(atPath path: String, requireSafePath: Bool = false) -> (url: URL, data: Data, mime: String)? {
+        if requireSafePath && !isSafeUserMediaPath(path, allowApps: false) {
+            return nil
+        }
+        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue else {
             return nil
@@ -3025,11 +3514,12 @@ public final class MacSystemEngine {
         guard clean.count >= 2 else { return [] }
         let out = runProcessCapture("/usr/bin/mdfind", ["-name", clean])
         var results: [[String: Any]] = []
+        var newlyApproved: [String] = []
         let fm = FileManager.default
 
         for line in out.components(separatedBy: .newlines) {
             let p = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            if p.isEmpty || p.contains("/Library/") || p.contains("/.Trash/") || p.hasPrefix("/System/Library/") || p.contains("/node_modules/") || p.contains("/.git/") {
+            if p.isEmpty || p.contains("/Library/") || p.contains("/.Trash/") || p.hasPrefix("/System/Library/") || p.contains("/node_modules/") || p.contains("/.") {
                 continue
             }
             var isDir: ObjCBool = false
@@ -3057,7 +3547,8 @@ public final class MacSystemEngine {
                 sizeLabel = String(format: "%.0f KB", max(1.0, Double(sizeBytes) / 1_000.0))
             }
 
-            let canDownload = !isDir.boolValue && sizeBytes > 0 && sizeBytes <= 160_000_000
+            let canDownload = !isDir.boolValue && !isApp && sizeBytes > 0 && sizeBytes <= 160_000_000
+            newlyApproved.append(url.resolvingSymlinksInPath().path)
             results.append([
                 "name": url.lastPathComponent,
                 "path": p,
@@ -3068,11 +3559,18 @@ public final class MacSystemEngine {
             ])
             if results.count >= 18 { break }
         }
+        spotlightPathsLock.lock()
+        for ap in newlyApproved { approvedSpotlightPaths.insert(ap) }
+        if approvedSpotlightPaths.count > 400 { approvedSpotlightPaths.removeAll() }
+        spotlightPathsLock.unlock()
         return results
     }
 
     public func openRemoteFileOnMac(path: String, inPhotoCraft: Bool = false) -> String {
-        let url = URL(fileURLWithPath: path)
+        guard isSafeUserMediaPath(path, allowApps: true) else {
+            return "Ruta bloqueada por política de seguridad"
+        }
+        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
         guard FileManager.default.fileExists(atPath: url.path) else { return "Archivo no encontrado" }
         if inPhotoCraft && FileManager.default.fileExists(atPath: "/Applications/PhotoCraft.app") {
             NSWorkspace.shared.open([url], withApplicationAt: URL(fileURLWithPath: "/Applications/PhotoCraft.app"), configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)

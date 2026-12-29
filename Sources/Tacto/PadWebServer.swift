@@ -137,26 +137,10 @@ public final class PadWebServer {
 
     public func broadcastBootstrap() {
         let store = AppStateStore.shared
-        var st = store.liveState
-        st.serverBuildId = store.serverBuildId
-        let payload = BootstrapPayload(authorized: true, config: store.config, state: st)
-        guard let data = try? JSONEncoder().encode(WSEnvelope(type: "bootstrap", bootstrap: payload, state: nil)),
-              let json = String(data: data, encoding: .utf8) else { return }
-        broadcastTextFrame(json)
-    }
+        let cfg = store.config
+        let baseSt = store.liveState
+        let buildId = store.serverBuildId
 
-    public func broadcastState(_ state: LiveSystemState) {
-        var st = state
-        if st.serverBuildId.isEmpty {
-            st.serverBuildId = AppStateStore.shared.serverBuildId
-        }
-        guard let data = try? JSONEncoder().encode(WSEnvelope(type: "state", bootstrap: nil, state: st)),
-              let json = String(data: data, encoding: .utf8) else { return }
-        broadcastTextFrame(json)
-    }
-
-    private func broadcastTextFrame(_ text: String) {
-        let frame = Self.encodeWebSocketTextFrame(text)
         serverQueue.async { [weak self] in
             guard let self = self else { return }
             self.clientsLock.lock()
@@ -164,6 +148,37 @@ public final class PadWebServer {
             self.clientsLock.unlock()
 
             for session in sessions {
+                var st = baseSt
+                st.serverBuildId = buildId
+                st.clientOnLocalLAN = session.isLocalLAN
+                let payload = BootstrapPayload(authorized: true, config: cfg, state: st)
+                guard let data = try? JSONEncoder().encode(WSEnvelope(type: "bootstrap", bootstrap: payload, state: nil)),
+                      let json = String(data: data, encoding: .utf8) else { continue }
+                let frame = Self.encodeWebSocketTextFrame(json)
+                session.connection.send(content: frame, completion: .contentProcessed { [weak self] err in
+                    if err != nil {
+                        self?.removeWebSocketSession(id: session.id)
+                    }
+                })
+            }
+        }
+    }
+
+    public func broadcastState(_ state: LiveSystemState) {
+        let buildId = AppStateStore.shared.serverBuildId
+        serverQueue.async { [weak self] in
+            guard let self = self else { return }
+            self.clientsLock.lock()
+            let sessions = Array(self.wsClients.values)
+            self.clientsLock.unlock()
+
+            for session in sessions {
+                var st = state
+                if st.serverBuildId.isEmpty { st.serverBuildId = buildId }
+                st.clientOnLocalLAN = session.isLocalLAN
+                guard let data = try? JSONEncoder().encode(WSEnvelope(type: "state", bootstrap: nil, state: st)),
+                      let json = String(data: data, encoding: .utf8) else { continue }
+                let frame = Self.encodeWebSocketTextFrame(json)
                 session.connection.send(content: frame, completion: .contentProcessed { [weak self] err in
                     if err != nil {
                         self?.removeWebSocketSession(id: session.id)
@@ -197,6 +212,21 @@ public final class PadWebServer {
     // MARK: - Connection Lifecycle
 
     private func handleNewConnection(_ connection: NWConnection) {
+        let remoteAddr = Self.describeEndpoint(connection.endpoint)
+        let netClass = Self.classifyRemoteAddress(remoteAddr)
+        // Drop any public WAN IP immediately at TCP accept level!
+        guard netClass != .publicUntrusted else {
+            connection.cancel()
+            return
+        }
+        var scope: NetworkSecurityScope = .lanAndTailscale
+        DispatchQueue.main.sync {
+            scope = AppStateStore.shared.config.effectiveNetworkScope
+        }
+        if !Self.isAddressClassAllowed(netClass, under: scope) {
+            connection.cancel()
+            return
+        }
         connection.start(queue: serverQueue)
         readHTTPRequest(on: connection, accumulated: Data())
     }
@@ -260,6 +290,22 @@ public final class PadWebServer {
     ) {
         let (path, query) = Self.splitPathAndQuery(rawTarget)
         let remoteAddr = Self.describeEndpoint(connection.endpoint)
+        let netClass = Self.classifyRemoteAddress(remoteAddr)
+        let isLocalLANClient = (netClass == .loopback || netClass == .privateLAN)
+        let forcePinForRemote = (netClass == .tailscale)
+
+        // Anti-DNS-Rebinding: validate Host header
+        if !Self.isAllowedHostHeader(headers["host"]) {
+            sendHTTPResponse(connection: connection, status: "403 Forbidden", contentType: "text/plain", body: Data("Invalid Host Header".utf8))
+            return
+        }
+
+        // Anti-CSRF / Anti-CSWSH: validate Origin header on state-changing POSTs and WebSocket upgrade
+        let isWebSocketUpgrade = (path == "/ws" && headers["upgrade"]?.lowercased().contains("websocket") == true)
+        if (method == "POST" || isWebSocketUpgrade) && !Self.isAllowedOriginHeader(origin: headers["origin"], host: headers["host"]) {
+            sendHTTPResponse(connection: connection, status: "403 Forbidden", contentType: "text/plain", body: Data("Cross-Origin Request Blocked".utf8))
+            return
+        }
 
         // Check WebSocket Upgrade
         if path == "/ws",
@@ -270,10 +316,11 @@ public final class PadWebServer {
             var initialFrame: Data? = nil
             DispatchQueue.main.sync {
                 let store = AppStateStore.shared
-                authorized = store.isTokenAuthorized(token)
+                authorized = store.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
                 if authorized {
                     var st = store.liveState
                     st.serverBuildId = store.serverBuildId
+                    st.clientOnLocalLAN = isLocalLANClient
                     let payload = BootstrapPayload(authorized: true, config: store.config, state: st)
                     if let data = try? JSONEncoder().encode(WSEnvelope(type: "bootstrap", bootstrap: payload, state: nil)),
                        let json = String(data: data, encoding: .utf8) {
@@ -293,7 +340,7 @@ public final class PadWebServer {
                     connection.cancel()
                     return
                 }
-                let session = WebSocketSession(id: UUID(), connection: connection)
+                let session = WebSocketSession(id: UUID(), connection: connection, isLocalLAN: isLocalLANClient)
                 self.addWebSocketSession(session)
 
                 if let frame = initialFrame {
@@ -376,10 +423,11 @@ public final class PadWebServer {
             var authorized = false
             DispatchQueue.main.sync {
                 let store = AppStateStore.shared
-                authorized = store.isTokenAuthorized(token)
+                authorized = store.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
                 if authorized {
                     var st = store.liveState
                     st.serverBuildId = store.serverBuildId
+                    st.clientOnLocalLAN = isLocalLANClient
                     let payload = BootstrapPayload(authorized: true, config: store.config, state: st)
                     responseData = try? JSONEncoder().encode(payload)
                 }
@@ -396,10 +444,11 @@ public final class PadWebServer {
             var authorized = false
             DispatchQueue.main.sync {
                 let store = AppStateStore.shared
-                authorized = store.isTokenAuthorized(token)
+                authorized = store.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
                 if authorized {
                     var st = store.liveState
                     st.serverBuildId = store.serverBuildId
+                    st.clientOnLocalLAN = isLocalLANClient
                     stateData = try? JSONEncoder().encode(st)
                 }
             }
@@ -413,7 +462,7 @@ public final class PadWebServer {
             let token = extractToken(headers: headers, query: query)
             var authorized = false
             DispatchQueue.main.sync {
-                authorized = AppStateStore.shared.isTokenAuthorized(token)
+                authorized = AppStateStore.shared.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
             }
             guard authorized else {
                 sendJSON(connection: connection, status: "401 Unauthorized", dict: ["ok": false, "authorized": false])
@@ -423,6 +472,15 @@ public final class PadWebServer {
             sendJSON(connection: connection, status: "200 OK", dict: ["ok": true, "result": resultMsg])
 
         case ("GET", "/api/app-icon"):
+            let token = extractToken(headers: headers, query: query)
+            var authorized = false
+            DispatchQueue.main.sync {
+                authorized = AppStateStore.shared.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
+            }
+            guard authorized else {
+                sendHTTPResponse(connection: connection, status: "401 Unauthorized", contentType: "text/plain", body: Data("Unauthorized".utf8))
+                return
+            }
             let appPath = query["path"] ?? ""
             if let png = MacSystemEngine.shared.appIconPNGData(forPath: appPath) {
                 sendHTTPResponse(connection: connection, status: "200 OK", contentType: "image/png", body: png, cacheSeconds: 3600)
@@ -431,11 +489,18 @@ public final class PadWebServer {
             }
 
         case ("GET", "/api/photo"):
-            let idx = Int(query["i"] ?? "0") ?? 0
+            let token = extractToken(headers: headers, query: query)
+            var authorized = false
             var folder = ""
             DispatchQueue.main.sync {
+                authorized = AppStateStore.shared.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
                 folder = AppStateStore.shared.config.photoSlideshowFolder
             }
+            guard authorized else {
+                sendHTTPResponse(connection: connection, status: "401 Unauthorized", contentType: "text/plain", body: Data("Unauthorized".utf8))
+                return
+            }
+            let idx = Int(query["i"] ?? "0") ?? 0
             if let jpg = MacSystemEngine.shared.slideshowPhotoJPEGData(folderPath: folder, index: idx) {
                 sendHTTPResponse(connection: connection, status: "200 OK", contentType: "image/jpeg", body: jpg, cacheSeconds: 60)
             } else {
@@ -446,7 +511,7 @@ public final class PadWebServer {
             let token = extractToken(headers: headers, query: query)
             var authorized = false
             DispatchQueue.main.sync {
-                authorized = AppStateStore.shared.isTokenAuthorized(token)
+                authorized = AppStateStore.shared.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
             }
             guard authorized else {
                 sendJSON(connection: connection, status: "401 Unauthorized", dict: ["authorized": false])
@@ -572,16 +637,22 @@ public final class PadWebServer {
         case ("GET", "/api/download-file"):
             let token = extractToken(headers: headers, query: query)
             var authorized = false
+            var allowDownloads = true
             DispatchQueue.main.sync {
-                authorized = AppStateStore.shared.isTokenAuthorized(token)
+                authorized = AppStateStore.shared.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
+                allowDownloads = AppStateStore.shared.config.effectiveAllowFileDownloads
             }
             guard authorized else {
                 sendHTTPResponse(connection: connection, status: "401 Unauthorized", contentType: "text/plain", body: Data("No autorizado".utf8))
                 return
             }
+            guard allowDownloads else {
+                sendHTTPResponse(connection: connection, status: "403 Forbidden", contentType: "text/plain; charset=utf-8", body: Data("Descargas remotas desactivadas en Seguridad.".utf8))
+                return
+            }
             let path = query["path"] ?? ""
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                if let file = MacSystemEngine.shared.readDownloadableFile(atPath: path) {
+                if let file = MacSystemEngine.shared.readDownloadableFile(atPath: path, requireSafePath: true) {
                     let cleanName = file.url.lastPathComponent.replacingOccurrences(of: "\"", with: "")
                     self?.sendHTTPResponse(
                         connection: connection,
@@ -755,6 +826,12 @@ public final class PadWebServer {
                 MacSystemEngine.shared.executeMediaCommand(cmd)
                 logMsg = "Media: \(cmd.displayName)"
             }
+
+        case "mediaHub":
+            let source = (json["source"] as? String) ?? "auto"
+            let op = (json["op"] as? String) ?? "playPause"
+            let val = (json["value"] as? NSNumber)?.doubleValue ?? 0
+            logMsg = MacSystemEngine.shared.executeMediaHubAction(source: source, op: op, value: val)
 
         case "switchAudio":
             let dev = (json["device"] as? String) ?? ""
@@ -1046,15 +1123,16 @@ public final class PadWebServer {
         cacheSeconds: Int = 0,
         extraHeaders: [String] = []
     ) {
-        let cacheHeader = cacheSeconds > 0 ? "public, max-age=\(cacheSeconds)" : "no-store, no-cache, must-revalidate"
+        let cacheHeader = cacheSeconds > 0 ? "private, max-age=\(cacheSeconds)" : "no-store, no-cache, must-revalidate"
         var headerLines = [
             "HTTP/1.1 \(status)",
             "Content-Type: \(contentType)",
             "Content-Length: \(body.count)",
             "Cache-Control: \(cacheHeader)",
-            "Access-Control-Allow-Origin: *",
-            "Access-Control-Allow-Headers: Content-Type, Authorization, X-Pad-Token",
-            "Access-Control-Allow-Methods: GET, POST, OPTIONS",
+            "X-Frame-Options: DENY",
+            "X-Content-Type-Options: nosniff",
+            "Referrer-Policy: no-referrer",
+            "Content-Security-Policy: default-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com data: blob:; img-src 'self' https: http: data: blob:; connect-src 'self' ws: wss:",
             "Connection: close"
         ]
         headerLines.append(contentsOf: extraHeaders)
@@ -1160,11 +1238,115 @@ public final class PadWebServer {
         }
         return basePort
     }
+
+    // MARK: - Network Firewall, Anti-DNS-Rebinding & Anti-CSRF Validators
+
+    private enum RemoteAddressClass {
+        case loopback
+        case privateLAN
+        case tailscale
+        case publicUntrusted
+    }
+
+    private static func classifyRemoteAddress(_ rawEndpointHost: String) -> RemoteAddressClass {
+        var host = rawEndpointHost.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let pct = host.firstIndex(of: "%") {
+            host = String(host[..<pct])
+        }
+        if host.hasPrefix("[") && host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        if host.hasPrefix("::ffff:") {
+            host = String(host.dropFirst("::ffff:".count))
+        }
+        if host == "127.0.0.1" || host == "::1" || host == "localhost" || host.hasPrefix("127.") {
+            return .loopback
+        }
+        // IPv4 classification
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        if parts.count == 4 && parts.allSatisfy({ (0...255).contains($0) }) {
+            if parts[0] == 127 { return .loopback }
+            if parts[0] == 10 { return .privateLAN }
+            if parts[0] == 192 && parts[1] == 168 { return .privateLAN }
+            if parts[0] == 172 && (16...31).contains(parts[1]) { return .privateLAN }
+            if parts[0] == 169 && parts[1] == 254 { return .privateLAN }
+            if parts[0] == 100 && (64...127).contains(parts[1]) { return .tailscale }
+            return .publicUntrusted
+        }
+        // IPv6 classification
+        if host.contains(":") {
+            if host == "::1" { return .loopback }
+            if host.hasPrefix("fd7a:115c:a1e0:") { return .tailscale }
+            if host.hasPrefix("fe80:") || host.hasPrefix("fc") || host.hasPrefix("fd") {
+                return .privateLAN
+            }
+            return .publicUntrusted
+        }
+        if host == "local network" { return .privateLAN }
+        return .publicUntrusted
+    }
+
+    private static func isAddressClassAllowed(_ cls: RemoteAddressClass, under scope: NetworkSecurityScope) -> Bool {
+        switch scope {
+        case .localhostOnly:
+            return cls == .loopback
+        case .lanOnly:
+            return cls == .loopback || cls == .privateLAN
+        case .lanAndTailscale:
+            return cls == .loopback || cls == .privateLAN || cls == .tailscale
+        }
+    }
+
+    private static func extractHostnameOnly(_ rawHostHeader: String) -> String {
+        let trimmed = rawHostHeader.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if trimmed.hasPrefix("[") {
+            if let close = trimmed.firstIndex(of: "]") {
+                return String(trimmed[trimmed.index(after: trimmed.startIndex)..<close])
+            }
+        }
+        if let colon = trimmed.lastIndex(of: ":"), !trimmed.contains("::") {
+            return String(trimmed[..<colon])
+        }
+        return trimmed
+    }
+
+    /// Blocks DNS Rebinding attacks (e.g. evil-attacker.com resolving to 127.0.0.1:7341)
+    private static func isAllowedHostHeader(_ rawHost: String?) -> Bool {
+        guard let rawHost = rawHost, !rawHost.isEmpty else { return true }
+        let h = extractHostnameOnly(rawHost)
+        if h == "localhost" || h.hasSuffix(".local") || h.hasSuffix(".ts.net") || h.hasSuffix(".lan") || h.hasSuffix(".home") {
+            return true
+        }
+        // Check IPv4 literal
+        let parts = h.split(separator: ".").compactMap { Int($0) }
+        if parts.count == 4 && parts.allSatisfy({ (0...255).contains($0) }) {
+            return classifyRemoteAddress(h) != .publicUntrusted
+        }
+        // Check IPv6 literal
+        if h.contains(":") {
+            return classifyRemoteAddress(h) != .publicUntrusted
+        }
+        return false
+    }
+
+    /// Blocks cross-origin POST / WebSocket hijacking from third-party websites
+    private static func isAllowedOriginHeader(origin: String?, host: String?) -> Bool {
+        guard let origin = origin, !origin.isEmpty else {
+            return true // Native CLI or same-origin GET without Origin
+        }
+        guard let url = URL(string: origin), let originHost = url.host?.lowercased() else {
+            return false
+        }
+        guard let host = host, !host.isEmpty else { return false }
+        let reqHost = extractHostnameOnly(host)
+        return originHost == reqHost
+    }
 }
 
 private struct WebSocketSession {
     let id: UUID
     let connection: NWConnection
+    let isLocalLAN: Bool
 }
 
 private struct BootstrapPayload: Codable {

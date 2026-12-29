@@ -25,7 +25,7 @@ public final class GitHubUpdater: ObservableObject {
 
     private init() {
         let infoVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-        self.currentVersion = (infoVer?.isEmpty == false) ? infoVer! : "1.0.0"
+        self.currentVersion = (infoVer?.isEmpty == false) ? infoVer! : "1.1.0"
         self.releasePageURL = Self.repoWebURL
     }
 

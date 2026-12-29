@@ -282,6 +282,7 @@ public enum LibrariesAndDefaults {
             ]
         )
 
+        let spotifyYTPage = spotifyYouTubeLibrary.buildPage(nil)
         let monitorPage = liveMonitorLibrary.buildPage(nil)
         var qbitPage = qbittorrentLibrary.buildPage(nil)
         var plexPage = plexCinemaLibrary.buildPage(nil)
@@ -294,7 +295,7 @@ public enum LibrariesAndDefaults {
         if !hasQBit { qbitPage.effectiveIsHidden = true }
         if !hasPlex { plexPage.effectiveIsHidden = true }
 
-        var starterPages: [PadPage] = [homePage, monitorPage]
+        var starterPages: [PadPage] = [homePage, spotifyYTPage, monitorPage]
         starterPages.append(qbitPage)
         starterPages.append(plexPage)
         starterPages.append(disksDropPage)
@@ -311,6 +312,7 @@ public enum LibrariesAndDefaults {
     // MARK: - All 27 Ready-Made Pro Shortcut Libraries
 
     public static let allLibraries: [ShortcutLibraryTemplate] = [
+        spotifyYouTubeLibrary,
         disksAndDropLibrary,
         liveMonitorLibrary,
         qbittorrentLibrary,
@@ -339,6 +341,47 @@ public enum LibrariesAndDefaults {
         browserNotionLibrary,
         numpadProLibrary
     ]
+
+    public static let spotifyYouTubeLibrary = ShortcutLibraryTemplate(
+        id: "spotify_youtube_studio",
+        name: "Spotify & YouTube Studio",
+        category: "Media & Audio",
+        icon: "🎵",
+        appPath: "/Applications/Spotify.app",
+        description: "Control directo de Spotify (Play, Siguiente, Aleatorio, Repetir, Volumen propio) y YouTube en navegador (Salto ±10s, Subtítulos, Teatro, Velocidad)",
+        buildPage: { parentId in
+            var openSpotify = PadAction(type: .launchApp)
+            openSpotify.appName = "Spotify"
+            openSpotify.appPath = "/Applications/Spotify.app"
+
+            var openYT = PadAction(type: .openURL)
+            openYT.urlOrPath = "https://www.youtube.com"
+
+            var openYTMusic = PadAction(type: .openURL)
+            openYTMusic.urlOrPath = "https://music.youtube.com"
+
+            var items: [PadItem] = [
+                widgetItem(col: 0, row: 0, colSpan: 4, rowSpan: 2, type: .mediaHub),
+                widgetItem(col: 4, row: 0, colSpan: 1, rowSpan: 3, type: .volume),
+
+                PadItem(col: 0, row: 2, kind: .button, label: "Spotify", subtitle: "ABRIR APP", icon: "app:/Applications/Spotify.app", colorOverride: "#1ED760", action: openSpotify),
+                PadItem(col: 1, row: 2, kind: .button, label: "YouTube", subtitle: "ABRIR WEB", icon: "svg:video", colorOverride: "#FF3B1F", action: openYT),
+                PadItem(col: 2, row: 2, kind: .button, label: "YT Music", subtitle: "MÚSICA WEB", icon: "svg:music", colorOverride: "#FF4D2A", action: openYTMusic),
+                PadItem(col: 3, row: 2, kind: .button, label: "Salida Audio", subtitle: "CAMBIAR ↻", icon: "svg:headphones", colorOverride: "#2EE6D6", action: PadAction(type: .switchAudioOutput))
+            ]
+            if parentId != nil {
+                items[2] = backButton(col: 0, row: 2)
+            }
+            return PadPage(
+                name: "Spotify & YT",
+                icon: "🎵",
+                parentId: parentId,
+                columns: 5,
+                rows: 3,
+                items: items
+            )
+        }
+    )
 
     public static let photoCraftLibrary = ShortcutLibraryTemplate(
         id: "photocraft",
