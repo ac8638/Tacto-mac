@@ -23,30 +23,26 @@
   <img src="https://img.shields.io/badge/Licencia-MIT-EDEBE4?style=flat-square" alt="MIT License">
 </p>
 
----
-
-## 📸 Vista previa (Datos de demostración ficticios / Synthetic Demo Data)
-
-> *Todas las capturas siguientes han sido generadas en un entorno aislado de demostración (`10.0.0.10:7341`, PIN `123456` e ISOs públicas de Linux).*
-
-### Panel Principal en Tablet y Consola dedicada de Spotify & YouTube
 <p align="center">
-  <img src="Assets/screenshots/pad-principal-obsidiana.png" width="49%" alt="Panel Principal Obsidiana">
-  <img src="Assets/screenshots/pad-spotify-youtube.png" width="49%" alt="Spotify y YouTube Studio">
+  <img src="Assets/screenshots/tacto-studio-mac.png" width="100%" alt="Tacto Studio para macOS">
 </p>
 
-### Colección de Temas Visuales de Tacto & Centro Multimedia / Discos
-<p align="center">
-  <img src="Assets/screenshots/temas-tacto-mosaico.png" width="49%" alt="Temas Tacto">
-  <img src="Assets/screenshots/pad-multimedia-plex-qbit.png" width="49%" alt="Multimedia y Discos">
-</p>
+| **Panel Principal (Tema Obsidiana)** | **Consola dedicada Spotify & YouTube** |
+| :---: | :---: |
+| <img src="Assets/screenshots/pad-principal-obsidiana.png" width="100%" alt="Panel Principal"> | <img src="Assets/screenshots/pad-spotify-youtube.png" width="100%" alt="Spotify y YouTube Studio"> |
+| Reloj en vivo, clima geolocalizado, reproductor, micro con luz de estado y fader táctil deslizable | Control directo en segundo plano de Spotify (*Shuffle, Repeat, Vol*) y YouTube (*±10s, Subs, Teatro, Velocidad*) |
 
-### Editor Nativo Tacto Studio en macOS, Menú Rápido y Modo Vertical en Móvil
-<p align="center">
-  <img src="Assets/screenshots/tacto-studio-mac.png" width="58%" alt="Tacto Studio en macOS">
-  <img src="Assets/screenshots/tacto-menubar-mac.png" width="20%" alt="Menú de macOS">
-  <img src="Assets/screenshots/movil-vertical-adaptativo.png" width="18%" alt="Modo Móvil Vertical">
-</p>
+| **Colección de 10 Temas Visuales Propios** | **Centro Multimedia (qBittorrent · Plex · Discos)** |
+| :---: | :---: |
+| <img src="Assets/screenshots/temas-tacto-mosaico.png" width="100%" alt="Mosaico de Temas"> | <img src="Assets/screenshots/pad-multimedia-plex-qbit.png" width="100%" alt="Multimedia y Discos"> |
+| *Terracota, Neón K, Telemetría, Analógico 80, Obsidiana, Atelier, Fósforo, Tablero Mecánico, Válvula y Horizonte* | Cola de descargas, sesiones activas de Plex, Modo Cine y espacio real de discos externos (`POSIX statfs`) |
+
+| **Menú Rápido en Barra de macOS (Wi-Fi + Tailscale)** | **Modo Adaptativo Vertical en Móvil** |
+| :---: | :---: |
+| <img src="Assets/screenshots/tacto-menubar-mac.png" width="310" alt="Menú macOS"> | <img src="Assets/screenshots/movil-vertical-adaptativo.png" width="265" alt="Modo Móvil Vertical"> |
+| Vinculación por QR local o remoto (4G/5G), PIN rotatorio, selector de idioma y actualizador GitHub | Reorganización automática a 2 columnas con rueda *Jog Dial*, portapapeles en vivo y faders horizontales |
+
+> *Nota: Todas las imágenes anteriores muestran un entorno ficticio de demostración (`10.0.0.10:7341`, PIN `123456` e ISOs públicas de Linux).*
 
 ---
 
