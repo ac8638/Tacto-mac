@@ -1,0 +1,16 @@
+# SwiftPM & Build Artifacts
+.build/
+.swiftpm/
+Packages/
+xcuserdata/
+DerivedData/
+
+# Packaged macOS Bundles & Archives
+Tacto.app/
+dist/
+*.zip
+*.dmg
+
+# macOS Finder metadata
+.DS_Store
+Icon?
