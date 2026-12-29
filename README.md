@@ -17,6 +17,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Versión-v1.1.0-3DDC84?style=flat-square" alt="v1.1.0">
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/ac8638/Tacto-mac/total?style=flat-square&label=Descargas&color=FFB000" alt="Descargas Totales"></a>
   <img src="https://img.shields.io/badge/macOS-14.0%2B%20(Sonoma%20%2F%20Sequoia%20%2F%20Tahoe)-111111?style=flat-square&logo=apple" alt="macOS 14+">
   <img src="https://img.shields.io/badge/Apple%20Silicon-arm64%20Nativo-FF4D2A?style=flat-square" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/Idiomas-ES%20%7C%20EN%20%7C%20FR%20%7C%20DE%20%7C%20PT-2EE6D6?style=flat-square" alt="5 Languages">
