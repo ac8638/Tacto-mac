@@ -15,9 +15,10 @@ public enum StudioTab: String, CaseIterable, Identifiable {
         case .editor:
             return TactoL10n.tr(lang, es: "01 · EDITOR DE PANEL", en: "01 · DECK EDITOR", fr: "01 · ÉDITEUR", de: "01 · DECK-EDITOR", pt: "01 · EDITOR DE PAINEL")
         case .themes:
-            return TactoL10n.tr(lang, es: "02 · TEMAS (10)", en: "02 · THEMES (10)", fr: "02 · THÈMES (10)", de: "02 · THEMEN (10)", pt: "02 · TEMAS (10)")
+            return TactoL10n.tr(lang, es: "02 · TEMAS (13)", en: "02 · THEMES (13)", fr: "02 · THÈMES (13)", de: "02 · THEMEN (13)", pt: "02 · TEMAS (13)")
         case .libraries:
-            return TactoL10n.tr(lang, es: "03 · LIBRERÍAS (28)", en: "03 · LIBRARIES (28)", fr: "03 · BIBLIOTHÈQUES (28)", de: "03 · BIBLIOTHEKEN (28)", pt: "03 · BIBLIOTECAS (28)")
+            let n = LibrariesAndDefaults.allLibraries.count
+            return TactoL10n.tr(lang, es: "03 · LIBRERÍAS (\(n))", en: "03 · LIBRARIES (\(n))", fr: "03 · BIBLIOTHÈQUES (\(n))", de: "03 · BIBLIOTHEKEN (\(n))", pt: "03 · BIBLIOTECAS (\(n))")
         case .settings:
             return TactoL10n.tr(lang, es: "04 · PRO Y SEGURIDAD", en: "04 · PRO & SECURITY", fr: "04 · PRO & SÉCURITÉ", de: "04 · PRO & SICHERHEIT", pt: "04 · PRO E SEGURANÇA")
         }
@@ -113,6 +114,27 @@ public struct StudioEditorView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .overlay(Capsule().stroke(Color(hex: "#2EE6D6").opacity(0.55), lineWidth: 1))
+
+                Button(action: {
+                    ui.activeTab = .settings
+                    updater.checkForUpdates(manual: true)
+                }) {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(updater.updateAvailable ? Color(hex: "#3DDC84") : Color(hex: "#0A84FF"))
+                            .frame(width: 5.5, height: 5.5)
+                        Text(updater.updateAvailable ? "v\(updater.currentVersion) ↑" : "v\(updater.currentVersion)")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(updater.updateAvailable ? Color(hex: "#3DDC84") : boneCol)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(carbonBg)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(updater.updateAvailable ? Color(hex: "#3DDC84").opacity(0.7) : lineCol, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("Versión instalada de Tacto · Haz clic para comprobar actualizaciones")
             }
 
             Spacer()
@@ -384,21 +406,50 @@ public struct StudioEditorView: View {
                         .frame(width: 125)
                     }
 
-                    // Auto-Profile App Picker per Page!
+                    // Auto-Profile App Picker per Page (Supports Single or Multi-App + 1-Click Export Single Page!)
                     if page.parentId == nil {
                         Menu {
                             Button("Sin cambio automático (Manual)") {
                                 var p = page; p.effectiveAutoSwitchAppPath = ""; store.updatePage(p)
                             }
-                            Divider()
-                            ForEach(ui.installedApps, id: \.path) { app in
-                                Button("Auto al abrir \(app.name)") {
-                                    var p = page; p.effectiveAutoSwitchAppPath = app.path; store.updatePage(p)
+                            if !store.liveState.frontmostAppPath.isEmpty && !store.liveState.frontmostAppPath.contains("Tacto.app") {
+                                Button("⚡ Vincular a última app activa (\(store.liveState.frontmostApp))") {
+                                    var p = page; p.effectiveAutoSwitchAppPath = store.liveState.frontmostAppPath; store.updatePage(p)
                                 }
+                            }
+                            Divider()
+                            Menu("Sustituir por App instalada...") {
+                                ForEach(ui.installedApps, id: \.path) { app in
+                                    Button("Auto al enfocar \(app.name)") {
+                                        var p = page; p.effectiveAutoSwitchAppPath = app.path; store.updatePage(p)
+                                    }
+                                }
+                            }
+                            if !page.effectiveAutoSwitchAppPath.isEmpty {
+                                Menu("+ Añadir otra App a este mismo perfil...") {
+                                    ForEach(ui.installedApps, id: \.path) { app in
+                                        Button("+ \(app.name)") {
+                                            var p = page
+                                            let cur = p.effectiveAutoSwitchAppPath
+                                            if !cur.localizedCaseInsensitiveContains(app.path) {
+                                                p.effectiveAutoSwitchAppPath = cur.isEmpty ? app.path : "\(cur), \(app.path)"
+                                                store.updatePage(p)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Divider()
+                            Button("📦 Exportar solo esta página (.tactoprofile.json)...") {
+                                exportSinglePagePortable(page: page)
                             }
                         } label: {
                             let autoPath = page.effectiveAutoSwitchAppPath
-                            let autoName = autoPath.isEmpty ? "Auto-App: Off" : ("⚡ " + ((autoPath as NSString).lastPathComponent as NSString).deletingPathExtension)
+                            let parts = autoPath.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                            let firstBase = parts.first.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension } ?? ""
+                            let autoName = autoPath.isEmpty
+                                ? "Auto-App: Off"
+                                : (parts.count > 1 ? "⚡ \(firstBase) +\(parts.count - 1)" : "⚡ \(firstBase)")
                             Text(autoName)
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                                 .foregroundColor(autoPath.isEmpty ? ashCol : Color(hex: "#2EE6D6"))
@@ -688,6 +739,18 @@ public struct StudioEditorView: View {
             Color(hex: "#07040F")
         case .casete:
             LinearGradient(colors: [Color(hex: "#2C2D30"), Color(hex: "#161718")], startPoint: .top, endPoint: .bottom)
+        case .cupertino:
+            ZStack {
+                LinearGradient(colors: [Color(hex: "#142448"), Color(hex: "#101830"), Color(hex: "#0B1020")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [Color(hex: "#0A84FF").opacity(0.32), .clear], center: .topLeading, startRadius: 10, endRadius: 340)
+            }
+        case .capsula:
+            ZStack {
+                LinearGradient(colors: [Color(hex: "#13101C"), Color(hex: "#0C0B12")], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [Color(hex: "#A78BFA").opacity(0.20), .clear], center: .top, startRadius: 10, endRadius: 320)
+            }
+        case .aluminio:
+            LinearGradient(colors: [Color(hex: "#F2F5FA"), Color(hex: "#DDE4F0")], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .custom:
             LinearGradient(
                 colors: [Color(hex: store.config.customTheme.backgroundColor), Color(hex: store.config.customTheme.backgroundSecondary)],
@@ -735,7 +798,24 @@ public struct StudioEditorView: View {
         colors: (bg: Color, key: Color, accent: Color, text: Color)
     ) -> some View {
         let tileColors = perTileThemeSurface(theme: theme, item: item, index: index, base: colors)
-        let radius: CGFloat = (theme == .atelier || theme == .fosforo) ? 2 : (theme == .solari ? 4 : (theme == .neontokyo ? 4 : 13))
+        let is1x1Button = (item.kind == .button && item.colSpan == 1 && item.rowSpan == 1)
+        let isHorizPill = (item.colSpan >= 2 && item.rowSpan == 1)
+        let radius: CGFloat = {
+            switch theme {
+            case .atelier, .fosforo: return 2
+            case .solari, .neontokyo: return 4
+            case .capsula:
+                if is1x1Button { return 48 }
+                if isHorizPill { return 36 }
+                return 26
+            case .cupertino, .aluminio:
+                if is1x1Button { return 26 }
+                if isHorizPill { return 24 }
+                return 22
+            default:
+                return 13
+            }
+        }()
         let isMicBtn = item.kind == .button && item.action?.type == .mediaControl && item.action?.mediaCommand == .muteMic
         let micLive = !store.liveState.inputMuted && store.liveState.inputVolume > 0
 
@@ -844,9 +924,17 @@ public struct StudioEditorView: View {
 
                         Spacer()
 
-                        Text(theme == .fosforo ? "[\(item.label.lowercased())]" : item.label)
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .lineLimit(1)
+                        HStack {
+                            Text(theme == .fosforo ? "[\(item.label.lowercased())]" : item.label)
+                                .font(.system(size: 10.5, weight: .semibold, design: (theme == .cupertino || theme == .aluminio || theme == .capsula) ? .rounded : .monospaced))
+                                .lineLimit(1)
+                            if item.holdAction != nil {
+                                Spacer(minLength: 2)
+                                Text("⏱")
+                                    .font(.system(size: 8.5))
+                                    .opacity(0.75)
+                            }
+                        }
                     }
                     .foregroundColor(tileColors.fg)
                     .padding(10)
@@ -1477,6 +1565,127 @@ public struct StudioEditorView: View {
             .foregroundColor(fg)
             .padding(10)
 
+        case .obsStudio:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("OBS STUDIO (:4455)")
+                    Spacer()
+                    Text(store.liveState.obsStreaming ? "● LIVE \(store.liveState.obsStreamTimecode)" : (store.liveState.obsRecording ? "● REC \(store.liveState.obsRecordTimecode)" : (store.liveState.obsConnected ? "EN LÍNEA" : "ESPERA")))
+                        .foregroundColor(store.liveState.obsStreaming || store.liveState.obsRecording ? signalCol : Color(hex: "#3DDC84"))
+                }
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                Spacer()
+                Text(store.liveState.obsCurrentScene.isEmpty ? "Vista previa en vivo + Escenas y Fuentes" : "🎬 Escena: \(store.liveState.obsCurrentScene)")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .lineLimit(1)
+                Text("\(store.liveState.obsScenes.count) escenas · \(store.liveState.obsSources.count) fuentes · Miniatura Live")
+                    .font(.system(size: 8.5, design: .monospaced))
+                    .opacity(0.7)
+                Spacer()
+            }
+            .foregroundColor(fg)
+            .padding(10)
+
+        case .homeAssistant:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("HOME ASSISTANT")
+                    Spacer()
+                    Text(store.liveState.haOnline ? "\(store.liveState.haEntities.count) LUCES/ENCHUFES" : "CONFIGURAR")
+                        .foregroundColor(Color(hex: "#FFB000"))
+                }
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                Spacer()
+                if let first = store.liveState.haEntities.first {
+                    Text("💡 \(first.name) · \(first.isOn ? "ENCENDIDO" : "APAGADO")")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .lineLimit(1)
+                } else {
+                    Text("Controla luces, reguladores de brillo, enchufes y escenas")
+                        .font(.system(size: 9.5))
+                        .opacity(0.72)
+                        .lineLimit(2)
+                }
+                Spacer()
+            }
+            .foregroundColor(fg)
+            .padding(10)
+
+        case .calendarAgenda:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("CALENDARIO MACOS")
+                    Spacer()
+                    Text("\(store.liveState.calendarEvents.count) CITAS")
+                        .foregroundColor(Color(hex: "#0A84FF"))
+                }
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                Spacer()
+                if let ev = store.liveState.calendarEvents.first {
+                    Text("📅 \(ev.title)")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .lineLimit(1)
+                    Text("\(ev.timeLabel) · \(ev.relativeLabel)")
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .opacity(0.72)
+                } else {
+                    Text(store.liveState.calendarAuthState == "authorized" ? "Sin citas próximas en las siguientes 72 h" : "Toca en la tablet o Ajustes para conectar Calendario")
+                        .font(.system(size: 9.5))
+                        .opacity(0.72)
+                        .lineLimit(2)
+                }
+                Spacer()
+            }
+            .foregroundColor(fg)
+            .padding(10)
+
+        case .macReminders:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("RECORDATORIOS")
+                    Spacer()
+                    Text("\(store.liveState.reminderItems.count) PEND.")
+                        .foregroundColor(Color(hex: "#3DDC84"))
+                }
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                Spacer()
+                if let rem = store.liveState.reminderItems.first {
+                    Text("○ \(rem.title)")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .lineLimit(1)
+                } else {
+                    Text(store.liveState.remindersAuthState == "authorized" ? "Todo completado ✓ · Añade recordatorios en 1 toque" : "Checklist interactivo sincronizado con Recordatorios.app")
+                        .font(.system(size: 9.5))
+                        .opacity(0.72)
+                        .lineLimit(2)
+                }
+                Spacer()
+            }
+            .foregroundColor(fg)
+            .padding(10)
+
+        case .audioMixer:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("AUDIO & AIRPODS")
+                    Spacer()
+                    Text(store.liveState.currentAudioDevice.prefix(12).uppercased())
+                        .foregroundColor(Color(hex: "#0A84FF"))
+                }
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                Spacer()
+                Text("🔊 Mac \(store.liveState.outputVolume)% · 🎵 Spotify \(store.liveState.spotifyVolume)%")
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .lineLimit(1)
+                Text("Salidas AirPods/Altavoces + Volumen por App")
+                    .font(.system(size: 8.5))
+                    .opacity(0.7)
+                    .lineLimit(1)
+                Spacer()
+            }
+            .foregroundColor(fg)
+            .padding(10)
+
         default:
             VStack(alignment: .leading, spacing: 4) {
                 Text(w.type.displayName.uppercased())
@@ -1540,6 +1749,20 @@ public struct StudioEditorView: View {
                     : (Color(hex: "#FF3D8B"), .white, .clear)
             }
             return (Color(hex: "#5D23C8"), .white, Color(hex: "#FFD23D").opacity(0.6))
+        case .cupertino:
+            if item.kind == .button && index % 4 == 0 {
+                return (Color(hex: "#0A84FF").opacity(0.88), .white, Color.white.opacity(0.38))
+            }
+            return (Color.white.opacity(0.14), Color(hex: "#F5F8FF"), Color.white.opacity(0.28))
+        case .capsula:
+            let ringCols = [Color(hex: "#A78BFA"), Color(hex: "#34D399"), Color(hex: "#38BDF8"), Color(hex: "#FB7185")]
+            let rc = ringCols[index % ringCols.count]
+            return (Color(hex: "#1D1A2B"), Color(hex: "#F8FAFC"), rc.opacity(0.72))
+        case .aluminio:
+            if item.kind == .button && index % 5 == 1 {
+                return (Color(hex: "#007AFF"), .white, Color(hex: "#007AFF"))
+            }
+            return (Color.white.opacity(0.94), Color(hex: "#1D1D1F"), Color.black.opacity(0.08))
         default:
             return (base.key, base.text, base.text.opacity(0.16))
         }
@@ -1560,6 +1783,9 @@ public struct StudioEditorView: View {
         case .systemAction: return "SISTEMA"
         case .switchAudioOutput: return "AUDIO"
         case .runShortcut: return "ATAJOS"
+        case .obsControl: return "OBS"
+        case .homeAssistant: return "CASA"
+        case .quickNote: return "NOTA"
         default: return "MACRO"
         }
     }
@@ -1861,6 +2087,109 @@ public struct StudioEditorView: View {
                         )) {
                             ForEach(PlexCommand.allCases) { cmd in Text(cmd.displayName).tag(cmd) }
                         }
+                    case .obsControl:
+                        Picker("Comando OBS", selection: Binding(
+                            get: { act.obsCommand },
+                            set: { v in updateItem(in: page, at: idx) { var a = act; a.obsCommand = v; $0.action = a } }
+                        )) {
+                            ForEach(OBSCommand.allCases) { cmd in Text(cmd.displayName).tag(cmd) }
+                        }
+                        if act.obsCommand == .switchScene || act.obsCommand == .toggleSource {
+                            HStack {
+                                TextField("Nombre de Escena OBS", text: Binding(
+                                    get: { act.obsSceneName },
+                                    set: { v in updateItem(in: page, at: idx) { var a = act; a.obsSceneName = v; $0.action = a } }
+                                ))
+                                .textFieldStyle(.roundedBorder)
+                                if !store.liveState.obsScenes.isEmpty {
+                                    Menu("Escenas...") {
+                                        ForEach(store.liveState.obsScenes, id: \.self) { sc in
+                                            Button(sc) {
+                                                updateItem(in: page, at: idx) {
+                                                    var a = act; a.obsSceneName = sc; $0.action = a
+                                                    if act.obsCommand == .switchScene { $0.label = sc }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }
+                        }
+                        if act.obsCommand == .toggleSource {
+                            HStack {
+                                TextField("Nombre de Fuente (ej. Webcam)", text: Binding(
+                                    get: { act.obsSourceName },
+                                    set: { v in updateItem(in: page, at: idx) { var a = act; a.obsSourceName = v; $0.action = a } }
+                                ))
+                                .textFieldStyle(.roundedBorder)
+                                if !store.liveState.obsSources.isEmpty {
+                                    Menu("Fuentes...") {
+                                        ForEach(store.liveState.obsSources) { src in
+                                            Button(src.name) {
+                                                updateItem(in: page, at: idx) {
+                                                    var a = act; a.obsSourceName = src.name; $0.action = a
+                                                    $0.label = src.name
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }
+                        }
+                    case .homeAssistant:
+                        Picker("Acción Domótica", selection: Binding(
+                            get: { act.haOperation },
+                            set: { v in updateItem(in: page, at: idx) { var a = act; a.haOperation = v; $0.action = a } }
+                        )) {
+                            ForEach(HomeAssistantOperation.allCases) { op in Text(op.displayName).tag(op) }
+                        }
+                        HStack {
+                            TextField("entity_id (ej. light.salon, switch.mesa)", text: Binding(
+                                get: { act.haEntityId },
+                                set: { v in updateItem(in: page, at: idx) { var a = act; a.haEntityId = v; $0.action = a } }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11, design: .monospaced))
+                            if !store.liveState.haEntities.isEmpty {
+                                Menu("Entidades...") {
+                                    ForEach(store.liveState.haEntities) { ent in
+                                        Button("\(ent.name) (\(ent.entityId))") {
+                                            updateItem(in: page, at: idx) {
+                                                var a = act; a.haEntityId = ent.entityId; $0.action = a
+                                                $0.label = ent.name
+                                            }
+                                        }
+                                    }
+                                }
+                                .controlSize(.small)
+                            }
+                        }
+                        if act.haOperation == .turnOn {
+                            HStack {
+                                Text("Brillo: \(act.haBrightnessPct)%")
+                                    .font(.system(size: 11, design: .monospaced))
+                                Slider(value: Binding(
+                                    get: { Double(act.haBrightnessPct) },
+                                    set: { v in updateItem(in: page, at: idx) { var a = act; a.haBrightnessPct = Int(v); $0.action = a } }
+                                ), in: 5...100)
+                            }
+                        }
+                    case .quickNote:
+                        Picker("Guardar en", selection: Binding(
+                            get: { act.noteTarget },
+                            set: { v in updateItem(in: page, at: idx) { var a = act; a.noteTarget = v; $0.action = a } }
+                        )) {
+                            Text("📒 Notas de Apple (Notes.app)").tag("appleNotes")
+                            Text("💎 Obsidian (Markdown en tu bóveda)").tag("obsidian")
+                        }
+                        TextField("Texto fijo opcional (vacío = abrir hoja de dictado/nota en móvil)", text: Binding(
+                            get: { act.text },
+                            set: { v in updateItem(in: page, at: idx) { var a = act; a.text = v; $0.action = a } }
+                        ))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11))
                     case .httpWebhook:
                         HStack(spacing: 6) {
                             Picker("Método", selection: Binding(
@@ -1907,18 +2236,29 @@ public struct StudioEditorView: View {
                             ForEach(ui.installedApps, id: \.path) { app in Text(app.name).tag(app.path) }
                         }
                     case .runShortcut:
-                        Picker("Atajos.app", selection: Binding(
-                            get: { act.shortcutName },
-                            set: { v in updateItem(in: page, at: idx) { var a = act; a.shortcutName = v; $0.action = a } }
-                        )) {
-                            Text("Elegir Atajo...").tag("")
-                            ForEach(ui.macShortcuts, id: \.self) { s in Text(s).tag(s) }
+                        HStack {
+                            Picker("Atajos.app", selection: Binding(
+                                get: { act.shortcutName },
+                                set: { v in updateItem(in: page, at: idx) { var a = act; a.shortcutName = v; $0.action = a } }
+                            )) {
+                                Text("Elegir Atajo...").tag("")
+                                ForEach(ui.macShortcuts, id: \.self) { s in Text(s).tag(s) }
+                            }
+                            Button("↻") { refreshSystemLists() }
+                                .controlSize(.small)
+                                .help("Recargar lista de Shortcuts.app")
                         }
                         TextField("O escribe el nombre del Atajo", text: Binding(
                             get: { act.shortcutName },
                             set: { v in updateItem(in: page, at: idx) { var a = act; a.shortcutName = v; $0.action = a } }
                         ))
                         .textFieldStyle(.roundedBorder)
+                        TextField("Texto de entrada opcional para el Atajo", text: Binding(
+                            get: { act.shortcutInput },
+                            set: { v in updateItem(in: page, at: idx) { var a = act; a.shortcutInput = v; $0.action = a } }
+                        ))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 10.5))
                     case .switchAudioOutput:
                         Picker("Salida", selection: Binding(
                             get: { act.audioDeviceName },
@@ -2032,6 +2372,148 @@ public struct StudioEditorView: View {
                         ))
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 10.5))
+                    }
+
+                    Divider()
+
+                    // v1.2.0 Live Keycap Telemetry Badge Picker
+                    Picker("📡 Estado en vivo en la tecla", selection: Binding(
+                        get: { item.effectiveLiveBadgeMode },
+                        set: { v in updateItem(in: page, at: idx) { $0.effectiveLiveBadgeMode = v } }
+                    )) {
+                        ForEach(LiveKeyBadgeMode.allCases) { m in
+                            Text(m.displayName).tag(m)
+                        }
+                    }
+                    .font(.system(size: 11))
+
+                    Divider()
+
+                    // v1.2.0 Extra #1: Dual Action per Button (Short Tap vs Hold 0.6s)
+                    Toggle("⏱️ Doble acción al mantener pulsado (0,6 s)", isOn: Binding(
+                        get: { item.holdAction != nil },
+                        set: { enabled in
+                            updateItem(in: page, at: idx) {
+                                if enabled {
+                                    if $0.holdAction == nil {
+                                        var ha = PadAction(type: .switchAudioOutput)
+                                        ha.audioDeviceName = ""
+                                        $0.holdAction = ha
+                                    }
+                                } else {
+                                    $0.holdAction = nil
+                                    $0.holdLabel = nil
+                                }
+                            }
+                        }
+                    ))
+                    .font(.system(size: 11.5, weight: .semibold))
+
+                    if let holdAct = item.holdAction {
+                        VStack(alignment: .leading, spacing: 7) {
+                            TextField("Etiqueta acción larga (ej. Cambiar salida / Vaciar)", text: Binding(
+                                get: { item.effectiveHoldLabel },
+                                set: { v in updateItem(in: page, at: idx) { $0.effectiveHoldLabel = v } }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11))
+
+                            Picker("Al mantener", selection: Binding(
+                                get: { holdAct.type },
+                                set: { nt in
+                                    updateItem(in: page, at: idx) {
+                                        var ha = $0.holdAction ?? PadAction()
+                                        ha.type = nt
+                                        $0.holdAction = ha
+                                    }
+                                }
+                            )) {
+                                ForEach(ActionType.allCases.filter { $0 != .openPage && $0 != .goBack && $0 != .multiMacro }) { t in
+                                    Text(t.displayName).tag(t)
+                                }
+                            }
+                            .font(.system(size: 11))
+
+                            switch holdAct.type {
+                            case .keyboardShortcut:
+                                ShortcutRecorderView(key: holdAct.key, modifiers: holdAct.modifiers) { nk, nm in
+                                    updateItem(in: page, at: idx) {
+                                        var ha = holdAct; ha.key = nk; ha.modifiers = nm; $0.holdAction = ha
+                                    }
+                                }
+                            case .mediaControl:
+                                Picker("Multimedia", selection: Binding(
+                                    get: { holdAct.mediaCommand },
+                                    set: { v in updateItem(in: page, at: idx) { var ha = holdAct; ha.mediaCommand = v; $0.holdAction = ha } }
+                                )) {
+                                    ForEach(MediaCommand.allCases) { c in Text(c.displayName).tag(c) }
+                                }
+                            case .systemAction:
+                                Picker("Sistema", selection: Binding(
+                                    get: { holdAct.systemCommand },
+                                    set: { v in updateItem(in: page, at: idx) { var ha = holdAct; ha.systemCommand = v; $0.holdAction = ha } }
+                                )) {
+                                    ForEach(SystemCommand.allCases) { c in Text(c.displayName).tag(c) }
+                                }
+                            case .switchAudioOutput:
+                                Picker("Salida", selection: Binding(
+                                    get: { holdAct.audioDeviceName },
+                                    set: { v in updateItem(in: page, at: idx) { var ha = holdAct; ha.audioDeviceName = v; $0.holdAction = ha } }
+                                )) {
+                                    Text("Siguiente salida disponible").tag("")
+                                    ForEach(ui.audioDevices, id: \.self) { d in Text(d).tag(d) }
+                                }
+                            case .runShortcut:
+                                Picker("Atajo Siri", selection: Binding(
+                                    get: { holdAct.shortcutName },
+                                    set: { v in updateItem(in: page, at: idx) { var ha = holdAct; ha.shortcutName = v; $0.holdAction = ha } }
+                                )) {
+                                    Text("Elegir Atajo...").tag("")
+                                    ForEach(ui.macShortcuts, id: \.self) { s in Text(s).tag(s) }
+                                }
+                            case .quickNote:
+                                Picker("Guardar en", selection: Binding(
+                                    get: { holdAct.noteTarget },
+                                    set: { v in updateItem(in: page, at: idx) { var ha = holdAct; ha.noteTarget = v; $0.holdAction = ha } }
+                                )) {
+                                    Text("Notas de Apple").tag("appleNotes")
+                                    Text("Obsidian").tag("obsidian")
+                                }
+                            case .launchApp:
+                                Picker("Abrir App", selection: Binding(
+                                    get: { holdAct.appPath },
+                                    set: { p in
+                                        let n = ui.installedApps.first(where: { $0.path == p })?.name ?? ""
+                                        updateItem(in: page, at: idx) { var ha = holdAct; ha.appPath = p; ha.appName = n; $0.holdAction = ha }
+                                    }
+                                )) {
+                                    Text("Elegir App...").tag("")
+                                    ForEach(ui.installedApps, id: \.path) { app in Text(app.name).tag(app.path) }
+                                }
+                            case .obsControl:
+                                Picker("OBS", selection: Binding(
+                                    get: { holdAct.obsCommand },
+                                    set: { v in updateItem(in: page, at: idx) { var ha = holdAct; ha.obsCommand = v; $0.holdAction = ha } }
+                                )) {
+                                    ForEach(OBSCommand.allCases) { c in Text(c.displayName).tag(c) }
+                                }
+                            case .homeAssistant:
+                                TextField("entity_id", text: Binding(
+                                    get: { holdAct.haEntityId },
+                                    set: { v in updateItem(in: page, at: idx) { var ha = holdAct; ha.haEntityId = v; $0.holdAction = ha } }
+                                ))
+                                .textFieldStyle(.roundedBorder)
+                            default:
+                                TextField("URL / Texto / Valor", text: Binding(
+                                    get: { holdAct.urlOrPath.isEmpty ? holdAct.text : holdAct.urlOrPath },
+                                    set: { v in updateItem(in: page, at: idx) { var ha = holdAct; ha.urlOrPath = v; ha.text = v; $0.holdAction = ha } }
+                                ))
+                                .textFieldStyle(.roundedBorder)
+                            }
+                        }
+                        .padding(8)
+                        .background(voidBg)
+                        .cornerRadius(8)
                     }
                 }
             }
@@ -2297,7 +2779,7 @@ public struct StudioEditorView: View {
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .tracking(1.5)
                             .foregroundColor(signalCol)
-                        Text("Diez caras. Y tu propio tema a medida.")
+                        Text("Trece caras. De Cupertino a curvas orgánicas.")
                             .font(.system(size: 32, weight: .heavy))
                             .foregroundColor(boneCol)
                     }
@@ -2410,11 +2892,11 @@ public struct StudioEditorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("[03] ● 26 LIBRERÍAS PROFESIONALES INCLUIDAS")
+                    Text("[03] ● \(LibrariesAndDefaults.allLibraries.count) LIBRERÍAS PROFESIONALES INCLUIDAS")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .tracking(1.5)
                         .foregroundColor(signalCol)
-                    Text("Monitor en vivo, qBittorrent, Plex, PhotoCraft y más.")
+                    Text("OBS Studio, Home Assistant, Agenda, AirPods, PhotoCraft y más.")
                         .font(.system(size: 30, weight: .heavy))
                         .foregroundColor(boneCol)
                 }
@@ -2753,6 +3235,135 @@ public struct StudioEditorView: View {
                     }
                 }
 
+                carbonCard(title: "[🎬 OBS STUDIO (:4455), HOME ASSISTANT Y CALENDARIO / RECORDATORIOS DE MACOS]") {
+                    VStack(alignment: .leading, spacing: 13) {
+                        // OBS Studio WebSocket v5
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack {
+                                Toggle("Activar integración OBS Studio (WebSocket v5 + Miniatura en vivo)", isOn: Binding(
+                                    get: { store.config.effectiveOBSEnabled },
+                                    set: { store.config.effectiveOBSEnabled = $0 }
+                                ))
+                                .font(.system(size: 12.5, weight: .bold))
+
+                                if store.config.effectiveOBSEnabled {
+                                    Circle()
+                                        .fill(store.liveState.obsConnected ? Color(hex: "#3DDC84") : (store.liveState.obsAuthFailed ? signalCol : .gray))
+                                        .frame(width: 8, height: 8)
+                                    Text(store.liveState.obsConnected
+                                         ? "· Conectado (\(store.liveState.obsScenes.count) escenas)"
+                                         : (store.liveState.obsAuthFailed ? "· Contraseña WebSocket incorrecta" : "· Esperando OBS (:4455)"))
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundColor(store.liveState.obsConnected ? Color(hex: "#3DDC84") : ashCol)
+                                }
+                                Spacer()
+                                if store.config.effectiveOBSEnabled && !store.liveState.obsConnected {
+                                    Button("⚡ Auto-activar OBS WebSocket (:4455)") {
+                                        OBSWebSocketEngine.shared.enableOBSWebSocketAutomatically()
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }
+                            if store.config.effectiveOBSEnabled {
+                                HStack(spacing: 10) {
+                                    TextField("Host (127.0.0.1)", text: Binding(
+                                        get: { store.config.effectiveOBSHost },
+                                        set: { store.config.effectiveOBSHost = $0 }
+                                    ))
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 170)
+
+                                    TextField("Puerto (4455)", value: Binding(
+                                        get: { store.config.effectiveOBSPort },
+                                        set: { store.config.effectiveOBSPort = $0 }
+                                    ), formatter: NumberFormatter())
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 100)
+
+                                    SecureField("Contraseña OBS WebSocket (vacío = auto-leer de macOS)", text: Binding(
+                                        get: { store.config.effectiveOBSPassword },
+                                        set: { store.config.effectiveOBSPassword = $0 }
+                                    ))
+                                    .textFieldStyle(.roundedBorder)
+                                }
+                            }
+                        }
+
+                        Divider()
+
+                        // Home Assistant REST Integration
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack {
+                                Toggle("Activar integración Home Assistant (Luces, Brillo y Enchufes)", isOn: Binding(
+                                    get: { store.config.effectiveHAEnabled },
+                                    set: { store.config.effectiveHAEnabled = $0 }
+                                ))
+                                .font(.system(size: 12.5, weight: .bold))
+
+                                if store.config.effectiveHAEnabled {
+                                    Circle()
+                                        .fill(store.liveState.haOnline ? Color(hex: "#3DDC84") : .gray)
+                                        .frame(width: 8, height: 8)
+                                    Text(store.liveState.haOnline
+                                         ? "· Conectado (\(store.liveState.haEntities.count) entidades)"
+                                         : "· Introduce URL y Long-Lived Token")
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundColor(store.liveState.haOnline ? Color(hex: "#3DDC84") : ashCol)
+                                }
+                                Spacer()
+                            }
+                            if store.config.effectiveHAEnabled {
+                                HStack(spacing: 10) {
+                                    TextField("URL (ej. http://homeassistant.local:8123)", text: Binding(
+                                        get: { store.config.effectiveHAURL },
+                                        set: { store.config.effectiveHAURL = $0 }
+                                    ))
+                                    .textFieldStyle(.roundedBorder)
+
+                                    SecureField("Token de Acceso de Larga Duración (Perfil Home Assistant)", text: Binding(
+                                        get: { store.config.effectiveHAToken },
+                                        set: { store.config.effectiveHAToken = $0 }
+                                    ))
+                                    .textFieldStyle(.roundedBorder)
+                                }
+                            }
+                        }
+
+                        Divider()
+
+                        // Native macOS EventKit Calendar & Reminders Status
+                        HStack(spacing: 16) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(store.liveState.calendarAuthState == "authorized" ? Color(hex: "#3DDC84") : Color(hex: "#FFB000"))
+                                    .frame(width: 8, height: 8)
+                                Text("Calendario macOS: \(store.liveState.calendarAuthState == "authorized" ? "Conectado (\(store.liveState.calendarEvents.count) citas)" : "Sin autorizar aún")")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                if store.liveState.calendarAuthState != "authorized" {
+                                    Button("Permitir Calendario") {
+                                        MacAgendaEngine.shared.requestCalendarPermissionExplicitly()
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }
+                            Spacer()
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(store.liveState.remindersAuthState == "authorized" ? Color(hex: "#3DDC84") : Color(hex: "#FFB000"))
+                                    .frame(width: 8, height: 8)
+                                Text("Recordatorios macOS: \(store.liveState.remindersAuthState == "authorized" ? "Conectado (\(store.liveState.reminderItems.count) pendientes)" : "Sin autorizar aún")")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                if store.liveState.remindersAuthState != "authorized" {
+                                    Button("Permitir Recordatorios") {
+                                        MacAgendaEngine.shared.requestRemindersPermissionExplicitly()
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 carbonCard(title: "PERMISOS DE MACOS, MONITOR EN VIVO, QBITTORRENT (:8080) Y PLEX (:32400)") {
                     VStack(alignment: .leading, spacing: 14) {
                         // Accessibility Permission Row (Required for Trackpad, Shortcuts & Window Snapper)
@@ -3011,18 +3622,30 @@ public struct StudioEditorView: View {
                                 get: { store.config.effectiveAutoSwitch },
                                 set: { store.config.effectiveAutoSwitch = $0 }
                             ))
+                            Toggle("💬 HUD flotante estilo Apple en el Mac al pulsar acciones", isOn: Binding(
+                                get: { store.config.effectiveShowMacHUD },
+                                set: { store.config.effectiveShowMacHUD = $0 }
+                            ))
                             Toggle("🚀 Abrir Tacto al iniciar sesión en macOS", isOn: Binding(
                                 get: { store.launchAtLoginEnabled },
                                 set: { store.setLaunchAtLogin($0) }
                             ))
                         }
 
-                        HStack(spacing: 24) {
-                            Toggle("🌙 Modo StandBy (Reloj nocturno en inactividad)", isOn: Binding(
+                        HStack(spacing: 20) {
+                            Toggle("🌙 Salvapantallas «Reloj + Clima»", isOn: Binding(
                                 get: { store.config.effectiveStandbyEnabled },
                                 set: { store.config.effectiveStandbyEnabled = $0 }
                             ))
-                            Stepper("Tras \(store.config.effectiveStandbyMinutes) min sin uso", value: Binding(
+                            Picker("Activar", selection: Binding(
+                                get: { store.config.effectiveStandbyTriggerMode },
+                                set: { store.config.effectiveStandbyTriggerMode = $0 }
+                            )) {
+                                Text("Si no tocas la tablet en...").tag("pad")
+                                Text("Si el Mac lleva inactivo...").tag("mac")
+                            }
+                            .frame(width: 245)
+                            Stepper("\(store.config.effectiveStandbyMinutes) min", value: Binding(
                                 get: { store.config.effectiveStandbyMinutes },
                                 set: { store.config.effectiveStandbyMinutes = $0 }
                             ), in: 1...120)
@@ -3048,10 +3671,10 @@ public struct StudioEditorView: View {
                         }
 
                         HStack(spacing: 12) {
-                            industrialSmallButton(title: "Exportar JSON...", icon: "square.and.arrow.up") { exportConfigJSON() }
-                                .frame(width: 160)
-                            industrialSmallButton(title: "Importar JSON...", icon: "square.and.arrow.down") { importConfigJSON() }
-                                .frame(width: 160)
+                            industrialSmallButton(title: "Exportar Perfil (.tactoprofile)...", icon: "square.and.arrow.up", accent: true) { exportConfigJSON() }
+                                .frame(width: 235)
+                            industrialSmallButton(title: "Importar Perfil...", icon: "square.and.arrow.down") { importConfigJSON() }
+                                .frame(width: 175)
                             Spacer()
                             industrialSmallButton(title: "Restaurar Diseño Hero Original", icon: "sparkles") {
                                 let savedDevices = store.config.pairedDevices
@@ -3222,19 +3845,37 @@ public struct StudioEditorView: View {
 
     private func exportConfigJSON() {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]; panel.nameFieldStringValue = "Tacto-Config.json"
-        if panel.runModal() == .OK, let url = panel.url {
-            let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted]
-            if let data = try? enc.encode(store.config) { try? data.write(to: url) }
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Mi-Perfil-Tacto.tactoprofile.json"
+        panel.message = "Exporta todos tus paneles, temas y atajos en un solo archivo (sin contraseñas ni tokens locales) para llevarlos a otro Mac en un clic."
+        if panel.runModal() == .OK, let url = panel.url,
+           let data = store.exportPortableWorkspaceData(includeSecrets: false) {
+            try? data.write(to: url, options: .atomic)
+            MacSystemEngine.shared.emitToast("📦 Perfil portable exportado: \(url.lastPathComponent)")
+        }
+    }
+
+    private func exportSinglePagePortable(page: PadPage) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        let safe = page.name.replacingOccurrences(of: "/", with: "-")
+        panel.nameFieldStringValue = "Tacto-Pagina-\(safe).tactoprofile.json"
+        panel.message = "Exporta únicamente la página «\(page.name)» para compartirla o importarla en otro Mac."
+        if panel.runModal() == .OK, let url = panel.url,
+           let data = store.exportSinglePagePortableData(pageId: page.id) {
+            try? data.write(to: url, options: .atomic)
+            MacSystemEngine.shared.emitToast("📦 Página exportada: \(page.name)")
         }
     }
 
     private func importConfigJSON() {
-        let panel = NSOpenPanel(); panel.allowedContentTypes = [.json]
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.message = "Selecciona un archivo .tactoprofile.json (espacio completo o página suelta) o una copia JSON de Tacto."
         if panel.runModal() == .OK, let url = panel.url,
-           let data = try? Data(contentsOf: url),
-           let loaded = try? JSONDecoder().decode(AppConfig.self, from: data) {
-            store.config = loaded; store.selectedPageId = loaded.pages.first?.id
+           let data = try? Data(contentsOf: url) {
+            let msg = store.importPortableProfileData(data)
+            MacSystemEngine.shared.emitToast("📥 \(msg)")
         }
     }
 
@@ -3315,11 +3956,13 @@ private struct ThemeMiniIllustration: View {
 
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
+                    let mainR: CGFloat = theme == .atelier ? 0 : (theme == .capsula ? 28 : ((theme == .cupertino || theme == .aluminio) ? 20 : 7))
+                    let keyR: CGFloat = theme == .atelier ? 0 : (theme == .capsula ? 99 : ((theme == .cupertino || theme == .aluminio) ? 22 : 7))
                     // Main Clock 2x1 Card
                     ZStack(alignment: .bottomLeading) {
-                        RoundedRectangle(cornerRadius: theme == .atelier ? 0 : 7)
+                        RoundedRectangle(cornerRadius: mainR, style: .continuous)
                             .fill(clockCardBg)
-                            .overlay(RoundedRectangle(cornerRadius: theme == .atelier ? 0 : 7).stroke(cardStroke, lineWidth: theme == .atelier ? 2 : 1))
+                            .overlay(RoundedRectangle(cornerRadius: mainR, style: .continuous).stroke(cardStroke, lineWidth: theme == .atelier ? 2 : 1))
                         if theme == .horizonte {
                             Circle()
                                 .fill(LinearGradient(colors: [Color(hex: "#FFF6C2"), Color(hex: "#FF8A3D")], startPoint: .top, endPoint: .bottom))
@@ -3327,17 +3970,17 @@ private struct ThemeMiniIllustration: View {
                                 .offset(x: 45, y: 18)
                         }
                         Text(theme == .fosforo ? "14:32_" : (theme == .atelier ? "14.32" : (theme == .telemetria ? "14:32Z" : "14:32")))
-                            .font(.system(size: 26, weight: .heavy, design: .monospaced))
+                            .font(.system(size: 26, weight: (theme == .cupertino || theme == .aluminio) ? .semibold : .heavy, design: (theme == .cupertino || theme == .aluminio || theme == .capsula) ? .rounded : .monospaced))
                             .foregroundColor(clockFg)
-                            .padding(8)
+                            .padding(theme == .capsula ? 12 : 8)
                     }
                     .clipped()
 
                     // Top-Right Accent Tile
                     ZStack {
-                        RoundedRectangle(cornerRadius: theme == .atelier ? 0 : 7)
+                        RoundedRectangle(cornerRadius: keyR, style: .continuous)
                             .fill(topRightBg)
-                            .overlay(RoundedRectangle(cornerRadius: theme == .atelier ? 0 : 7).stroke(cardStroke, lineWidth: theme == .atelier ? 2 : 1))
+                            .overlay(RoundedRectangle(cornerRadius: keyR, style: .continuous).stroke(cardStroke, lineWidth: theme == .atelier ? 2 : 1))
                         if theme == .telemetria {
                             Circle()
                                 .trim(from: 0.15, to: 0.85)
@@ -3348,26 +3991,27 @@ private struct ThemeMiniIllustration: View {
                                 .shadow(color: Color(hex: "#FF4D2A"), radius: 5)
                         } else {
                             Text(theme == .solari ? "ESTACIÓN" : "MIC")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundColor(theme == .solari ? .black : Color(hex: pal.3))
+                                .font(.system(size: 10, weight: .bold, design: (theme == .cupertino || theme == .aluminio || theme == .capsula) ? .rounded : .monospaced))
+                                .foregroundColor(theme == .solari ? .black : ((theme == .cupertino || theme == .aluminio) ? .white : Color(hex: pal.3)))
                         }
                     }
                     .frame(width: 82)
                 }
 
                 HStack(spacing: 6) {
+                    let botR: CGFloat = theme == .atelier ? 0 : (theme == .capsula ? 99 : ((theme == .cupertino || theme == .aluminio) ? 20 : 7))
                     ForEach(0..<3, id: \.self) { i in
                         ZStack {
-                            RoundedRectangle(cornerRadius: theme == .atelier ? 0 : 7)
+                            RoundedRectangle(cornerRadius: botR, style: .continuous)
                                 .fill(bottomTileBg(i))
-                                .overlay(RoundedRectangle(cornerRadius: theme == .atelier ? 0 : 7).stroke(cardStroke, lineWidth: theme == .atelier ? 2 : 1))
+                                .overlay(RoundedRectangle(cornerRadius: botR, style: .continuous).stroke(cardStroke, lineWidth: theme == .atelier ? 2 : 1))
                             if theme == .casete {
                                 Circle()
                                     .fill(i == 1 ? Color(hex: "#E2402A") : (i == 2 ? Color(hex: "#F3C02F") : Color(hex: "#4A433B")))
                                     .frame(width: 28, height: 28)
                             } else {
                                 Text(["PLAY", "VOL 64", "⌘⇧4"][i])
-                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .font(.system(size: 9.5, weight: .bold, design: (theme == .cupertino || theme == .aluminio || theme == .capsula) ? .rounded : .monospaced))
                                     .foregroundColor((theme == .fosforo && i == 0) ? .black : Color(hex: pal.3))
                             }
                         }
@@ -3384,6 +4028,9 @@ private struct ThemeMiniIllustration: View {
         case .neontokyo: return Color(hex: "#00F0E0")
         case .fosforo: return Color(hex: "#1D7A35")
         case .telemetria: return Color(hex: "#3A3C34")
+        case .cupertino: return Color.white.opacity(0.30)
+        case .capsula: return Color(hex: "#A78BFA").opacity(0.60)
+        case .aluminio: return Color.black.opacity(0.08)
         default: return Color.white.opacity(0.1)
         }
     }
@@ -3394,6 +4041,8 @@ private struct ThemeMiniIllustration: View {
         case .casete: return Color(hex: "#BAC3AA")
         case .horizonte: return Color(hex: "#C72E8B")
         case .atelier: return Color(hex: "#EFE8D8")
+        case .cupertino: return Color.white.opacity(0.15)
+        case .aluminio: return Color.white
         default: return Color(hex: theme == .custom ? custom.keyBackground : theme.previewHexColors.1)
         }
     }
@@ -3404,6 +4053,7 @@ private struct ThemeMiniIllustration: View {
         case .casete: return Color(hex: "#1E241A")
         case .atelier: return Color(hex: "#111111")
         case .valvula: return Color(hex: "#FF8A2A")
+        case .aluminio: return Color(hex: "#1D1D1F")
         default: return Color(hex: theme == .custom ? custom.textColor : theme.previewHexColors.3)
         }
     }
@@ -3414,6 +4064,9 @@ private struct ThemeMiniIllustration: View {
         case .atelier: return Color(hex: "#D7261E")
         case .solari: return Color(hex: "#FFCC00")
         case .horizonte: return Color(hex: "#19D3C5")
+        case .cupertino: return Color(hex: "#0A84FF")
+        case .capsula: return Color(hex: "#FB7185").opacity(0.28)
+        case .aluminio: return Color(hex: "#007AFF")
         default: return Color(hex: theme == .custom ? custom.keyBackground : theme.previewHexColors.1)
         }
     }
@@ -3425,6 +4078,9 @@ private struct ThemeMiniIllustration: View {
         case .fosforo: return i == 0 ? Color(hex: "#33FF66") : Color(hex: "#061609")
         case .valvula: return i == 1 ? Color(hex: "#A88046") : Color(hex: "#1C140E")
         case .horizonte: return [Color(hex: "#FF3D8B"), Color(hex: "#5D23C8"), Color(hex: "#19D3C5")][i]
+        case .cupertino: return Color.white.opacity(0.14)
+        case .capsula: return [Color(hex: "#34D399").opacity(0.24), Color(hex: "#A78BFA").opacity(0.24), Color(hex: "#38BDF8").opacity(0.24)][i]
+        case .aluminio: return Color.white
         default: return Color(hex: theme == .custom ? custom.keyBackground : theme.previewHexColors.1)
         }
     }

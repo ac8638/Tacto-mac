@@ -507,7 +507,7 @@ public struct MenuBarPopoverView: View {
     }
 }
 
-// MARK: - Custom Rotary + 4-Keycap Studio Emblem (Matching New 3D App Icon — Zero Dot-Matrix!)
+// MARK: - Custom Cupertino Aqua-Cobalt 'T' Haptic Pulse Emblem (Matching New K6 App Icon)
 
 public struct DotMatrixBrandMark: View {
     public init() {}
@@ -515,33 +515,44 @@ public struct DotMatrixBrandMark: View {
         ZStack {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(LinearGradient(
-                    colors: [Color(hex: "#38465E"), Color(hex: "#1C2434")],
+                    colors: [Color(hex: "#2EE6F2"), Color(hex: "#0A80FF"), Color(hex: "#183EB8")],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ))
                 .overlay(
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(Color.white.opacity(0.24), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.38), lineWidth: 1)
                 )
 
-            VStack(spacing: 3) {
-                // Top Knurled Rotary Dial with Cyan Halo
+            // Subtle inner glass frame
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(Color.white.opacity(0.16))
+                .padding(2.6)
+
+            VStack(spacing: 2.2) {
+                // Top bar of 'T' with 3 micro-pills
                 ZStack {
-                    Circle()
-                        .stroke(Color(hex: "#2EE6D6"), lineWidth: 1.5)
-                        .frame(width: 9, height: 9)
-                        .shadow(color: Color(hex: "#2EE6D6").opacity(0.8), radius: 2)
-                    Circle()
-                        .fill(Color(hex: "#D5DCE6"))
-                        .frame(width: 5.5, height: 5.5)
+                    Capsule()
+                        .fill(Color.white)
+                        .frame(width: 13.5, height: 3.6)
+                    HStack(spacing: 1.2) {
+                        Capsule().fill(Color(hex: "#0A84FF")).frame(width: 5.2, height: 1.5)
+                        Capsule().fill(Color(hex: "#30D158")).frame(width: 2.4, height: 1.5)
+                        Capsule().fill(Color(hex: "#FF5E3A")).frame(width: 1.6, height: 1.5)
+                    }
                 }
 
-                // Bottom 4 Translucent Backlit Keycaps (Sapphire, Teal, Cyan, Violet)
-                HStack(spacing: 1.8) {
-                    RoundedRectangle(cornerRadius: 1.2).fill(Color(hex: "#4DA3FF")).frame(width: 3.4, height: 3.8)
-                    RoundedRectangle(cornerRadius: 1.2).fill(Color(hex: "#2EE6D6")).frame(width: 3.4, height: 3.8)
-                    RoundedRectangle(cornerRadius: 1.2).fill(Color(hex: "#5CE1E6")).frame(width: 3.4, height: 3.8)
-                    RoundedRectangle(cornerRadius: 1.2).fill(Color(hex: "#B388FF")).frame(width: 3.4, height: 3.8)
+                // Vertical stem of 'T' with haptic ring
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.45), lineWidth: 0.9)
+                        .frame(width: 9.2, height: 9.2)
+                    Capsule()
+                        .fill(Color.white)
+                        .frame(width: 4.4, height: 7.4)
+                    Circle()
+                        .fill(Color(hex: "#0E9EF2"))
+                        .frame(width: 2.0, height: 2.0)
                 }
             }
         }

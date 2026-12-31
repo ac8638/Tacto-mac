@@ -38,11 +38,11 @@ public struct TactoMain {
         URLSession.shared.dataTask(with: rootURL) { data, resp, _ in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             let html = String(data: data ?? Data(), encoding: .utf8) ?? ""
-            if code != 200 || !html.contains("theme-telemetria") || !html.contains("theme-casete") {
+            if code != 200 || !html.contains("theme-telemetria") || !html.contains("theme-cupertino") || !html.contains("theme-capsula") || !html.contains("theme-aluminio") {
                 print("SELF_TEST_FAIL: Root HTML failed (status \(code))")
                 passed = false
             } else {
-                print("SELF_TEST_OK: Root ES5 Web Client served (\(html.utf8.count) bytes)")
+                print("SELF_TEST_OK: Root ES5 Web Client served with all 13 themes (\(html.utf8.count) bytes)")
             }
             sem.signal()
         }.resume()

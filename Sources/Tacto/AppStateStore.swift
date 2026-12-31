@@ -38,6 +38,7 @@ public final class AppStateStore: ObservableObject {
     private let configFileURL: URL
     private var telemetryTimer: Timer?
     private var appActivateObserver: NSObjectProtocol?
+    private var lastAutoSwitchedHUDPageId: UUID? = nil
 
     private init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -160,6 +161,25 @@ public final class AppStateStore: ObservableObject {
                 changed = true
             }
 
+            // Non-destructive v9 (v1.2.0) upgrade: add Agenda+Reminders+Siri page, OBS Studio page (auto-hidden if OBS not installed), and live CPU+RAM telemetry key!
+            if (loaded.schemaVersion ?? 1) < 9 {
+                loaded.schemaVersion = 9
+                if loaded.standbyTriggerMode == nil { loaded.standbyTriggerMode = "pad" }
+
+                if !loaded.pages.contains(where: { $0.items.contains(where: { $0.widget?.type == .calendarAgenda || $0.widget?.type == .macReminders }) }) {
+                    let agendaPage = LibrariesAndDefaults.agendaRemindersSiriLibrary.buildPage(nil)
+                    loaded.pages.insert(agendaPage, at: min(2, loaded.pages.count))
+                }
+                if !loaded.pages.contains(where: { $0.items.contains(where: { $0.widget?.type == .obsStudio }) }) {
+                    var obsPage = LibrariesAndDefaults.obsStudioLibrary.buildPage(nil)
+                    if !FileManager.default.fileExists(atPath: "/Applications/OBS.app") {
+                        obsPage.effectiveIsHidden = true
+                    }
+                    loaded.pages.insert(obsPage, at: min(3, loaded.pages.count))
+                }
+                changed = true
+            }
+
             if changed, let encoded = try? JSONEncoder().encode(loaded) {
                 try? encoded.write(to: configFileURL, options: .atomic)
             }
@@ -246,13 +266,26 @@ public final class AppStateStore: ObservableObject {
         ) { [weak self] note in
             guard let self = self else { return }
             if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
+                let appName = app.localizedName ?? "macOS"
+                let appPath = app.bundleURL?.path ?? ""
                 var snap = self.liveState
-                snap.frontmostApp = app.localizedName ?? "macOS"
-                snap.frontmostAppPath = app.bundleURL?.path ?? ""
+                snap.frontmostApp = appName
+                snap.frontmostAppPath = appPath
                 snap.serverBuildId = self.serverBuildId
                 snap.serverTimestamp = Date().timeIntervalSince1970
                 self.liveState = snap
                 self.onLiveStateChanged?(snap)
+
+                // Show subtle Apple OSD HUD when an active Auto-Profile matches the focused Mac app (and tablet is connected)
+                if self.config.effectiveAutoSwitch,
+                   self.activeWebSocketCount > 0,
+                   app.bundleIdentifier != Bundle.main.bundleIdentifier,
+                   let matched = self.findMatchingAutoProfilePage(appName: appName, appPath: appPath) {
+                    if self.lastAutoSwitchedHUDPageId != matched.id {
+                        self.lastAutoSwitchedHUDPageId = matched.id
+                        MacFloatingHUD.shared.show(icon: "🎛️", title: "Perfil: \(matched.name)", subtitle: "Auto-cambio por \(appName)")
+                    }
+                }
             }
         }
 
@@ -424,8 +457,32 @@ public final class AppStateStore: ObservableObject {
         return page
     }
 
+    public func findMatchingAutoProfilePage(appName: String, appPath: String) -> PadPage? {
+        let pLow = appPath.lowercased()
+        let nLow = appName.lowercased()
+        guard !pLow.isEmpty || !nLow.isEmpty else { return nil }
+        for pg in config.pages where pg.parentId == nil && !pg.effectiveIsHidden {
+            let rule = pg.effectiveAutoSwitchAppPath.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !rule.isEmpty else { continue }
+            let tokens = rule.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
+            for tok in tokens {
+                if !pLow.isEmpty && (pLow == tok || pLow.hasSuffix("/" + tok) || pLow.contains(tok)) {
+                    return pg
+                }
+                let cleanTok = tok.replacingOccurrences(of: ".app", with: "").split(separator: "/").last.map(String.init) ?? tok
+                if !nLow.isEmpty && !cleanTok.isEmpty && (nLow == cleanTok || nLow.contains(cleanTok)) {
+                    return pg
+                }
+            }
+        }
+        return nil
+    }
+
     public func importLibraryPage(_ template: ShortcutLibraryTemplate, parentId: UUID? = nil) -> PadPage {
-        let page = template.buildPage(parentId)
+        var page = template.buildPage(parentId)
+        if parentId == nil && !template.appPath.isEmpty && (page.autoSwitchAppPath ?? "").isEmpty {
+            page.autoSwitchAppPath = template.appPath
+        }
         config.pages.append(page)
         selectedPageId = page.id
         return page
@@ -468,5 +525,62 @@ public final class AppStateStore: ObservableObject {
             }
         }
         return nil
+    }
+
+    // MARK: - Portable Cross-Platform Profile Export / Import (.tactoprofile.json for macOS & Linux)
+
+    public func exportPortableWorkspaceData(includeSecrets: Bool = false) -> Data? {
+        let sanitized = config.sanitizedForPortableExport(includeSecrets: includeSecrets)
+        let bundle = TactoPortableProfile(kind: "workspace", workspace: sanitized, singlePage: nil)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? enc.encode(bundle)
+    }
+
+    public func exportSinglePagePortableData(pageId: UUID) -> Data? {
+        guard var pg = page(for: pageId) else { return nil }
+        let slug = pg.effectiveCrossPlatformSlug
+        if !slug.isEmpty { pg.crossPlatformAppSlug = slug }
+        pg.parentId = nil
+        pg.isHidden = nil
+        let bundle = TactoPortableProfile(kind: "singlePage", workspace: nil, singlePage: pg)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? enc.encode(bundle)
+    }
+
+    @discardableResult
+    public func importPortableProfileData(_ data: Data) -> String {
+        let dec = JSONDecoder()
+        if let bundle = try? dec.decode(TactoPortableProfile.self, from: data),
+           bundle.format == "tacto-portable-profile" {
+            if bundle.kind == "singlePage", var single = bundle.singlePage {
+                single.id = UUID()
+                single.parentId = nil
+                single.isHidden = nil
+                config.pages.append(single)
+                selectedPageId = single.id
+                return "Perfil importado: \(single.name)"
+            } else if var ws = bundle.workspace {
+                // Preserve local paired devices and local tokens if imported bundle was sanitized
+                if ws.pairedDevices.isEmpty { ws.pairedDevices = config.pairedDevices }
+                if (ws.qbitPassword ?? "").isEmpty { ws.qbitPassword = config.qbitPassword }
+                if (ws.plexToken ?? "").isEmpty { ws.plexToken = config.plexToken }
+                if (ws.obsPassword ?? "").isEmpty { ws.obsPassword = config.obsPassword }
+                if (ws.haToken ?? "").isEmpty { ws.haToken = config.haToken }
+                config = ws
+                selectedPageId = config.pages.first?.id
+                return "Espacio de trabajo Tacto importado (\(ws.pages.count) páginas)"
+            }
+        }
+
+        // Backwards-compatible fallback: raw AppConfig JSON
+        if var rawCfg = try? dec.decode(AppConfig.self, from: data) {
+            if rawCfg.pairedDevices.isEmpty { rawCfg.pairedDevices = config.pairedDevices }
+            config = rawCfg
+            selectedPageId = config.pages.first?.id
+            return "Configuración JSON importada (\(rawCfg.pages.count) páginas)"
+        }
+        return "Error: formato de perfil no válido"
     }
 }

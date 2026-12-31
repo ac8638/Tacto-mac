@@ -83,6 +83,9 @@ public enum ThemeID: String, Codable, CaseIterable, Identifiable {
     case valvula = "valvula"
     case horizonte = "horizonte"
     case casete = "casete"
+    case cupertino = "cupertino"
+    case capsula = "capsula"
+    case aluminio = "aluminio"
     case custom = "custom"
 
     public var id: String { rawValue }
@@ -101,6 +104,9 @@ public enum ThemeID: String, Codable, CaseIterable, Identifiable {
         case "valvula", "nixie": self = .valvula
         case "horizonte", "sunset": self = .horizonte
         case "casete", "retro1984": self = .casete
+        case "cupertino", "cupertinoGlass": self = .cupertino
+        case "capsula", "capsulaFluida": self = .capsula
+        case "aluminio", "aluminioStudio": self = .aluminio
         case "custom": self = .custom
         default: self = .obsidian
         }
@@ -118,6 +124,9 @@ public enum ThemeID: String, Codable, CaseIterable, Identifiable {
         case .valvula: return "Válvula"
         case .horizonte: return "Horizonte"
         case .casete: return "Analógico 80"
+        case .cupertino: return "Cupertino Cristal"
+        case .capsula: return "Cápsula Fluida"
+        case .aluminio: return "Aluminio Studio"
         case .custom: return "Tema Propio"
         }
     }
@@ -134,6 +143,9 @@ public enum ThemeID: String, Codable, CaseIterable, Identifiable {
         case .valvula: return "Cápsulas incandescentes de cátodo cálido y latón sobre nogal"
         case .horizonte: return "Degradados nocturnos ultravioleta, turquesa y coral oblicuo"
         case .casete: return "Bastidor antracita con pantallas LCD reflectivas y pulsadores"
+        case .cupertino: return "Cristal esmerilado estilo Control Center de Apple con píldoras y burbujas"
+        case .capsula: return "Botones 100 % circulares, cápsulas estadio y halos modernos sin cuadrados"
+        case .aluminio: return "Blanco porcelana, plata anodizada y sombras suaves estilo iPadOS Claro"
         case .custom: return "Tus propios colores, tipografía, bordes, radio, sombras y logo"
         }
     }
@@ -151,6 +163,9 @@ public enum ThemeID: String, Codable, CaseIterable, Identifiable {
         case .valvula: return ("#1C120C", "#2A1B12", "#FF7010", "#FFB770")
         case .horizonte: return ("#211036", "#391A52", "#FF6382", "#FFF0F6")
         case .casete: return ("#D6CEC0", "#E9E2D4", "#5A6A52", "#2A2824")
+        case .cupertino: return ("#101B34", "#23365C", "#0A84FF", "#F5F8FF")
+        case .capsula: return ("#110F18", "#1E1B2B", "#A78BFA", "#F8FAFC")
+        case .aluminio: return ("#EDF1F7", "#FFFFFF", "#007AFF", "#1D1D1F")
         case .custom: return ("#18181B", "#27272A", "#6366F1", "#FAFAFA")
         }
     }
@@ -289,6 +304,79 @@ public enum PlexCommand: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - OBS Studio WebSocket v5, Home Assistant & Live Keycap Telemetry Models (v1.2.0)
+
+public enum OBSCommand: String, Codable, CaseIterable, Identifiable {
+    case toggleStream = "toggleStream"
+    case toggleRecord = "toggleRecord"
+    case toggleRecordPause = "toggleRecordPause"
+    case saveReplayBuffer = "saveReplayBuffer"
+    case toggleVirtualCam = "toggleVirtualCam"
+    case switchScene = "switchScene"
+    case toggleSource = "toggleSource"
+    case openOBSApp = "openOBSApp"
+
+    public var id: String { rawValue }
+    public var displayName: String {
+        switch self {
+        case .toggleStream: return "🔴 Empezar / Parar Directo (Stream)"
+        case .toggleRecord: return "⏺ Empezar / Parar Grabación"
+        case .toggleRecordPause: return "⏸ Pausar / Reanudar Grabación"
+        case .saveReplayBuffer: return "💾 Guardar Replay Buffer"
+        case .toggleVirtualCam: return "📷 Cámara Virtual (Sí/No)"
+        case .switchScene: return "🎬 Cambiar a Escena de OBS"
+        case .toggleSource: return "👁️ Mostrar / Ocultar Fuente de Escena"
+        case .openOBSApp: return "Abrir OBS Studio"
+        }
+    }
+}
+
+public enum HomeAssistantOperation: String, Codable, CaseIterable, Identifiable {
+    case toggle = "toggle"
+    case turnOn = "turnOn"
+    case turnOff = "turnOff"
+    case activateScene = "activateScene"
+
+    public var id: String { rawValue }
+    public var displayName: String {
+        switch self {
+        case .toggle: return "💡 Alternar Encendido / Apagado (Toggle)"
+        case .turnOn: return "☀️ Encender (con brillo opcional)"
+        case .turnOff: return "🌑 Apagar"
+        case .activateScene: return "✨ Activar Escena / Script"
+        }
+    }
+}
+
+public enum LiveKeyBadgeMode: String, Codable, CaseIterable, Identifiable {
+    case auto = "auto"
+    case cpu = "cpu"
+    case ram = "ram"
+    case cpuRam = "cpuRam"
+    case micState = "micState"
+    case obsRecStream = "obsRecStream"
+    case audioDevice = "audioDevice"
+    case trashState = "trashState"
+    case battery = "battery"
+    case none = "none"
+
+    public var id: String { rawValue }
+    public var displayName: String {
+        switch self {
+        case .auto: return "Automático (según acción del botón)"
+        case .cpu: return "📊 CPU % en Tiempo Real (con barra)"
+        case .ram: return "🧠 RAM % en Tiempo Real (con barra)"
+        case .cpuRam: return "⚡ CPU + RAM en Tiempo Real"
+        case .micState: return "🎙️ Estado Micro (Abierto / Silenciado)"
+        case .obsRecStream: return "🔴 Estado Grabación / Directo OBS"
+        case .audioDevice: return "🎧 Salida de Audio / AirPods Activa"
+        case .trashState: return "🗑️ Estado y Tamaño de Papelera en Vivo"
+        case .battery: return "🔋 Batería del Mac en Vivo"
+        case .none: return "Sin indicador dinámico"
+        }
+    }
+}
+
 // MARK: - Actions & Macros
 
 public enum ActionType: String, Codable, CaseIterable, Identifiable {
@@ -296,11 +384,14 @@ public enum ActionType: String, Codable, CaseIterable, Identifiable {
     case multiMacro = "multiMacro"
     case typeText = "typeText"
     case mediaControl = "mediaControl"
+    case obsControl = "obsControl"
+    case homeAssistant = "homeAssistant"
     case windowSnap = "windowSnap"
     case qbitControl = "qbitControl"
     case plexControl = "plexControl"
     case launchApp = "launchApp"
     case runShortcut = "runShortcut"
+    case quickNote = "quickNote"
     case switchAudioOutput = "switchAudioOutput"
     case systemAction = "systemAction"
     case openURL = "openURL"
@@ -317,15 +408,18 @@ public enum ActionType: String, Codable, CaseIterable, Identifiable {
         case .multiMacro: return "Macro Multi-Paso"
         case .typeText: return "Escribir Texto / Plantilla"
         case .mediaControl: return "Multimedia y Volumen"
+        case .obsControl: return "OBS Studio (Escenas, Fuentes, Directo, REC)"
+        case .homeAssistant: return "Home Assistant (Luces, Enchufes y Escenas)"
         case .windowSnap: return "Gestor de Ventanas (Mitades / Maximizar)"
         case .qbitControl: return "qBittorrent (Tortuga, Pausar, Magnet)"
         case .plexControl: return "Plex (Escanear Biblioteca, Modo Cine, Mando)"
         case .launchApp: return "Abrir / Enfocar Aplicación"
-        case .runShortcut: return "Atajos de macOS (Shortcuts.app)"
-        case .switchAudioOutput: return "Cambiar Salida de Audio"
+        case .runShortcut: return "Atajos de Siri / macOS (Shortcuts.app)"
+        case .quickNote: return "Nota Rápida / Dictado (Notas de Apple u Obsidian)"
+        case .switchAudioOutput: return "Cambiar Salida de Audio / AirPods"
         case .systemAction: return "Acción del Sistema (Captura, Reposo, Foco)"
         case .openURL: return "Abrir Web o Carpeta"
-        case .httpWebhook: return "Webhook HTTP (Domótica / Home Assistant / OBS)"
+        case .httpWebhook: return "Webhook HTTP Personalizado"
         case .shellOrAppleScript: return "AppleScript / Comando Shell"
         case .openPage: return "Abrir Carpeta / Ir a Página"
         case .goBack: return "Volver a Página Superior"
@@ -376,6 +470,8 @@ public enum SystemCommand: String, Codable, CaseIterable, Identifiable {
     case toggleDarkMode = "toggleDarkMode"
     case toggleFocusDND = "toggleFocusDND"
     case toggleDesktopIcons = "toggleDesktopIcons"
+    case singleAppFocusMode = "singleAppFocusMode"
+    case ejectAllExternalDisks = "ejectAllExternalDisks"
     case emptyTrash = "emptyTrash"
 
     public var id: String { rawValue }
@@ -396,7 +492,9 @@ public enum SystemCommand: String, Codable, CaseIterable, Identifiable {
         case .toggleDarkMode: return "Modo Oscuro (Sí/No)"
         case .toggleFocusDND: return "Concentración / No Molestar (Sí/No)"
         case .toggleDesktopIcons: return "Iconos del Escritorio (Sí/No)"
-        case .emptyTrash: return "Finder: Vaciar Papelera"
+        case .singleAppFocusMode: return "🎯 Modo Concentración (Ocultar demás apps)"
+        case .ejectAllExternalDisks: return "⏏ Expulsar Todos los Discos Externos"
+        case .emptyTrash: return "🗑️ Finder: Vaciar Papelera"
         }
     }
 }
@@ -485,6 +583,49 @@ public struct PadAction: Codable, Equatable {
         set { _webhookBody = newValue }
     }
 
+    // v1.2.0 Optional-backed OBS Studio, Home Assistant & Siri Shortcut Input fields
+    private var _obsCommand: OBSCommand? = nil
+    private var _obsSceneName: String? = nil
+    private var _obsSourceName: String? = nil
+    private var _haEntityId: String? = nil
+    private var _haOperation: HomeAssistantOperation? = nil
+    private var _haBrightnessPct: Int? = nil
+    private var _shortcutInput: String? = nil
+    private var _noteTarget: String? = nil
+
+    public var obsCommand: OBSCommand {
+        get { _obsCommand ?? .toggleStream }
+        set { _obsCommand = newValue }
+    }
+    public var obsSceneName: String {
+        get { _obsSceneName ?? "" }
+        set { _obsSceneName = newValue }
+    }
+    public var obsSourceName: String {
+        get { _obsSourceName ?? "" }
+        set { _obsSourceName = newValue }
+    }
+    public var haEntityId: String {
+        get { _haEntityId ?? "" }
+        set { _haEntityId = newValue }
+    }
+    public var haOperation: HomeAssistantOperation {
+        get { _haOperation ?? .toggle }
+        set { _haOperation = newValue }
+    }
+    public var haBrightnessPct: Int {
+        get { _haBrightnessPct ?? 100 }
+        set { _haBrightnessPct = max(1, min(100, newValue)) }
+    }
+    public var shortcutInput: String {
+        get { _shortcutInput ?? "" }
+        set { _shortcutInput = newValue }
+    }
+    public var noteTarget: String {
+        get { _noteTarget ?? "appleNotes" }
+        set { _noteTarget = newValue }
+    }
+
     public init(type: ActionType = .keyboardShortcut) {
         self.type = type
     }
@@ -497,11 +638,16 @@ public enum WidgetType: String, Codable, CaseIterable, Identifiable {
     case weather = "weather"
     case nowPlaying = "nowPlaying"
     case mediaHub = "mediaHub"
+    case audioMixer = "audioMixer"
     case volume = "volume"
     case monitorDimmer = "monitorDimmer"
     case micLevel = "micLevel"
     case levelMeter = "levelMeter"
     case screenMirror = "screenMirror"
+    case obsStudio = "obsStudio"
+    case homeAssistant = "homeAssistant"
+    case calendarAgenda = "calendarAgenda"
+    case macReminders = "macReminders"
     case qbittorrent = "qbittorrent"
     case plexNowPlaying = "plexNowPlaying"
     case storageDisks = "storageDisks"
@@ -524,11 +670,16 @@ public enum WidgetType: String, Codable, CaseIterable, Identifiable {
         case .weather: return "Clima y Pronóstico"
         case .nowPlaying: return "Reproductor Compacto"
         case .mediaHub: return "Spotify & YouTube Studio (Control Completo)"
+        case .audioMixer: return "Audio & AirPods (Salidas + Volumen por App)"
         case .volume: return "Fader de Volumen Deslizable"
         case .monitorDimmer: return "Brillo de Monitores & Modo Cine 2ª Pantalla"
         case .micLevel: return "Fader de Micro (Abierto/Cerrado)"
         case .levelMeter: return "Medidor de Nivel (VU)"
         case .screenMirror: return "Monitor en Vivo (Pantalla del Mac)"
+        case .obsStudio: return "OBS Studio (Escenas, Fuentes, Directo y Grabación)"
+        case .homeAssistant: return "Home Assistant (Luces, Enchufes y Escenas)"
+        case .calendarAgenda: return "Calendario de macOS (Próximas Citas y Reuniones)"
+        case .macReminders: return "Recordatorios de macOS (Checklist Interactivo)"
         case .qbittorrent: return "qBittorrent en Vivo (Torrents y Velocidad)"
         case .plexNowPlaying: return "Plex Server en Vivo (Sesiones y Streams)"
         case .storageDisks: return "Discos Duros y Espacio Libre"
@@ -551,11 +702,16 @@ public enum WidgetType: String, Codable, CaseIterable, Identifiable {
         case .weather: return (1, 1)
         case .nowPlaying: return (2, 1)
         case .mediaHub: return (3, 2)
+        case .audioMixer: return (2, 2)
         case .volume: return (1, 3)
         case .monitorDimmer: return (2, 1)
         case .micLevel: return (1, 1)
         case .levelMeter: return (2, 1)
         case .screenMirror: return (4, 3)
+        case .obsStudio: return (3, 3)
+        case .homeAssistant: return (3, 2)
+        case .calendarAgenda: return (2, 2)
+        case .macReminders: return (2, 2)
         case .qbittorrent: return (3, 3)
         case .plexNowPlaying: return (3, 2)
         case .storageDisks: return (3, 2)
@@ -660,7 +816,20 @@ public struct PadItem: Codable, Equatable, Identifiable {
     public var icon: String = "⚡"
     public var colorOverride: String = ""
     public var action: PadAction? = nil
+    public var holdAction: PadAction? = nil
+    public var holdLabel: String? = nil
     public var widget: WidgetConfig? = nil
+    public var liveBadgeMode: LiveKeyBadgeMode? = nil
+
+    public var effectiveHoldLabel: String {
+        get { holdLabel ?? "" }
+        set { holdLabel = newValue.isEmpty ? nil : newValue }
+    }
+
+    public var effectiveLiveBadgeMode: LiveKeyBadgeMode {
+        get { liveBadgeMode ?? .auto }
+        set { liveBadgeMode = (newValue == .auto) ? nil : newValue }
+    }
 
     public init(
         id: UUID = UUID(),
@@ -701,19 +870,45 @@ public struct PadPage: Codable, Equatable, Identifiable {
     public var themeOverride: ThemeID? = nil
     public var items: [PadItem] = []
 
-    /// Auto-Profile: when this app path is frontmost on the Mac (e.g. "/Applications/PhotoCraft.app"),
+    /// Auto-Profile: when this app path is frontmost on the Mac (supports single path or comma-separated paths/names, e.g. "/Applications/OBS.app"),
     /// connected tablets automatically switch to this page!
     public var autoSwitchAppPath: String? = nil
-    /// Allows hiding/disabling any page (e.g. Plex or qBittorrent) without deleting its configuration!
+    /// Cross-platform app slug ("obs", "spotify", "browser", "vscode", "resolve", "vlc") so exported .tactoprofile files work seamlessly on Tacto-linux!
+    public var crossPlatformAppSlug: String? = nil
+    /// Allows hiding/disabling any page (e.g. Plex, OBS or qBittorrent) without deleting its configuration!
     public var isHidden: Bool? = nil
 
     public var effectiveAutoSwitchAppPath: String {
         get { autoSwitchAppPath ?? "" }
         set { autoSwitchAppPath = newValue.isEmpty ? nil : newValue }
     }
+    public var effectiveCrossPlatformSlug: String {
+        get {
+            if let s = crossPlatformAppSlug, !s.isEmpty { return s }
+            return Self.inferCrossPlatformSlug(from: autoSwitchAppPath ?? name)
+        }
+        set { crossPlatformAppSlug = newValue.isEmpty ? nil : newValue }
+    }
     public var effectiveIsHidden: Bool {
         get { isHidden ?? false }
         set { isHidden = newValue ? true : nil }
+    }
+
+    public static func inferCrossPlatformSlug(from raw: String) -> String {
+        let l = raw.lowercased()
+        if l.contains("obs") { return "obs" }
+        if l.contains("spotify") { return "spotify" }
+        if l.contains("brave") || l.contains("chrome") || l.contains("safari") || l.contains("firefox") || l.contains("arc") || l.contains("navegador") || l.contains("browser") { return "browser" }
+        if l.contains("final cut") { return "finalcut" }
+        if l.contains("resolve") || l.contains("davinci") { return "davinci-resolve" }
+        if l.contains("code") || l.contains("vscode") { return "vscode" }
+        if l.contains("photocraft") || l.contains("photoshop") || l.contains("gimp") || l.contains("affinity") { return "photo-editor" }
+        if l.contains("qbit") { return "qbittorrent" }
+        if l.contains("plex") { return "plex" }
+        if l.contains("zoom") || l.contains("meet") || l.contains("teams") { return "meetings" }
+        if l.contains("slack") || l.contains("discord") { return "chat" }
+        if l.contains("obsidian") { return "obsidian" }
+        return ""
     }
 
     public init(
@@ -886,6 +1081,89 @@ public struct AppConfig: Codable, Equatable {
         set { allowRemoteFileDownloads = newValue }
     }
 
+    // v1.2.0 OBS Studio WebSocket v5, Home Assistant & Screensaver Settings
+    public var obsIntegrationEnabled: Bool? = nil
+    public var obsHost: String? = nil
+    public var obsPort: Int? = nil
+    public var obsPassword: String? = nil
+
+    public var haIntegrationEnabled: Bool? = nil
+    public var haURL: String? = nil
+    public var haToken: String? = nil
+
+    /// Screensaver trigger source: "pad" = when tablet hasn't been touched in X min (default!), "mac" = when Mac HID is idle
+    public var standbyTriggerMode: String? = "pad"
+    /// Show minimalist translucent Apple OSD HUD capsule on Mac display when executing actions / auto-switching profiles
+    public var showMacHUD: Bool? = true
+
+    public var effectiveShowMacHUD: Bool {
+        get { showMacHUD ?? true }
+        set { showMacHUD = newValue }
+    }
+
+    public var effectiveOBSEnabled: Bool {
+        get {
+            if let explicit = obsIntegrationEnabled { return explicit }
+            return FileManager.default.fileExists(atPath: "/Applications/OBS.app")
+        }
+        set { obsIntegrationEnabled = newValue }
+    }
+    public var effectiveOBSHost: String {
+        get {
+            let h = (obsHost ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return h.isEmpty ? "127.0.0.1" : h
+        }
+        set { obsHost = newValue }
+    }
+    public var effectiveOBSPort: Int {
+        get {
+            let p = obsPort ?? 4455
+            return (1...65535).contains(p) ? p : 4455
+        }
+        set { obsPort = newValue }
+    }
+    public var effectiveOBSPassword: String {
+        get { obsPassword ?? "" }
+        set { obsPassword = newValue }
+    }
+
+    public var effectiveHAEnabled: Bool {
+        get {
+            if let explicit = haIntegrationEnabled { return explicit }
+            return !(haURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        set { haIntegrationEnabled = newValue }
+    }
+    public var effectiveHAURL: String {
+        get { (haURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        set { haURL = newValue }
+    }
+    public var effectiveHAToken: String {
+        get { (haToken ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        set { haToken = newValue }
+    }
+    public var effectiveStandbyTriggerMode: String {
+        get { standbyTriggerMode ?? "pad" }
+        set { standbyTriggerMode = newValue }
+    }
+
+    /// Returns a clean portable copy stripped of machine-specific tokens/passwords (ready to share or import into Tacto-linux!)
+    public func sanitizedForPortableExport(includeSecrets: Bool = false) -> AppConfig {
+        var copy = self
+        for idx in copy.pages.indices {
+            let slug = copy.pages[idx].effectiveCrossPlatformSlug
+            if !slug.isEmpty { copy.pages[idx].crossPlatformAppSlug = slug }
+        }
+        if !includeSecrets {
+            copy.pairedDevices = []
+            copy.qbitPassword = nil
+            copy.plexToken = nil
+            copy.obsPassword = nil
+            copy.haToken = nil
+        }
+        return copy
+    }
+
     public init() {}
 }
 
@@ -1029,6 +1307,8 @@ public struct LiveSystemState: Codable, Equatable {
     public var spotifyShuffle: Bool = false
     public var spotifyRepeat: Bool = false
     public var spotifyVolume: Int = 80
+    public var musicRunning: Bool = false
+    public var musicVolume: Int = 80
     public var youtubeActive: Bool = false
     public var youtubeTitle: String = ""
     public var youtubeBrowser: String = ""
@@ -1066,8 +1346,129 @@ public struct LiveSystemState: Codable, Equatable {
     public var latestToastId: String = ""
     public var latestToastMessage: String = ""
 
+    // v1.2.0 OBS Studio, Home Assistant, Calendar & Reminders Telemetry + Visible App Version
+    public var appVersion: String = "1.2.0"
+
+    public var obsInstalled: Bool = false
+    public var obsConnected: Bool = false
+    public var obsAuthFailed: Bool = false
+    public var obsStreaming: Bool = false
+    public var obsStreamTimecode: String = ""
+    public var obsRecording: Bool = false
+    public var obsRecordPaused: Bool = false
+    public var obsRecordTimecode: String = ""
+    public var obsVirtualCam: Bool = false
+    public var obsCurrentScene: String = ""
+    public var obsPreviewDataURL: String = ""
+    public var obsScenes: [String] = []
+    public var obsSources: [OBSSourceItem] = []
+
+    public var haConfigured: Bool = false
+    public var haOnline: Bool = false
+    public var haEntities: [HomeAssistantEntityItem] = []
+
+    public var calendarAuthState: String = "notDetermined" // "authorized", "denied", "notDetermined"
+    public var calendarEvents: [CalendarAgendaItem] = []
+    public var remindersAuthState: String = "notDetermined"
+    public var reminderItems: [MacReminderItem] = []
+
+    public var trashItemCount: Int = 0
+    public var trashSizeLabel: String = "Vacía"
+    public var obsidianInstalled: Bool = false
+
     public var serverBuildId: String = ""
     public var serverTimestamp: Double = Date().timeIntervalSince1970
 
     public init() {}
+}
+
+// MARK: - v1.2.0 Telemetry Item Structs & Cross-Platform Portable Profile Envelope
+
+public struct OBSSourceItem: Codable, Equatable, Identifiable {
+    public var id: Int { itemId }
+    public var itemId: Int
+    public var name: String
+    public var enabled: Bool
+
+    public init(itemId: Int, name: String, enabled: Bool) {
+        self.itemId = itemId
+        self.name = name
+        self.enabled = enabled
+    }
+}
+
+public struct HomeAssistantEntityItem: Codable, Equatable, Identifiable {
+    public var id: String { entityId }
+    public var entityId: String
+    public var name: String
+    public var domain: String
+    public var state: String
+    public var isOn: Bool
+    public var brightnessPct: Int?
+
+    public init(entityId: String, name: String, domain: String, state: String, isOn: Bool, brightnessPct: Int? = nil) {
+        self.entityId = entityId
+        self.name = name
+        self.domain = domain
+        self.state = state
+        self.isOn = isOn
+        self.brightnessPct = brightnessPct
+    }
+}
+
+public struct CalendarAgendaItem: Codable, Equatable, Identifiable {
+    public var id: String
+    public var title: String
+    public var timeLabel: String
+    public var relativeLabel: String
+    public var colorHex: String
+    public var isNow: Bool
+    public var meetingURL: String
+
+    public init(id: String, title: String, timeLabel: String, relativeLabel: String, colorHex: String, isNow: Bool, meetingURL: String = "") {
+        self.id = id
+        self.title = title
+        self.timeLabel = timeLabel
+        self.relativeLabel = relativeLabel
+        self.colorHex = colorHex
+        self.isNow = isNow
+        self.meetingURL = meetingURL
+    }
+}
+
+public struct MacReminderItem: Codable, Equatable, Identifiable {
+    public var id: String
+    public var title: String
+    public var dueLabel: String
+    public var listName: String
+    public var isOverdue: Bool
+    public var priority: Int
+
+    public init(id: String, title: String, dueLabel: String, listName: String, isOverdue: Bool, priority: Int = 0) {
+        self.id = id
+        self.title = title
+        self.dueLabel = dueLabel
+        self.listName = listName
+        self.isOverdue = isOverdue
+        self.priority = priority
+    }
+}
+
+public struct TactoPortableProfile: Codable {
+    public var format: String = "tacto-portable-profile"
+    public var formatVersion: Int = 1
+    public var sourcePlatform: String = "macos"
+    public var appVersion: String = "1.2.0"
+    public var exportedAtISO: String
+    public var kind: String // "workspace" or "singlePage"
+    public var workspace: AppConfig?
+    public var singlePage: PadPage?
+
+    public init(kind: String, workspace: AppConfig? = nil, singlePage: PadPage? = nil) {
+        let iso = ISO8601DateFormatter()
+        self.exportedAtISO = iso.string(from: Date())
+        self.kind = kind
+        self.workspace = workspace
+        self.singlePage = singlePage
+    }
 }

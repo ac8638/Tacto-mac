@@ -11,6 +11,8 @@ public enum WebClientHTML {
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Doto:wght@600..900&family=VT323&family=Barlow+Condensed:ital,wght@0,400;0,600;0,700;1,800&family=Hanken+Grotesk:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
@@ -1511,6 +1513,254 @@ public enum WebClientHTML {
   .theme-casete .glyph-wrap svg { width: 21px; height: 21px; }
 
   /* =========================================================
+     v1.2.0 THREE NEW NON-SQUARE & APPLE AESTHETIC THEMES
+     11. CUPERTINO CRISTAL (Liquid Glass macOS / iPadOS Control Center)
+     12. CAPSULA FLUIDA (Modern Organic · 100% Circular Buttons & Stadium Pills)
+     13. ALUMINIO STUDIO (Apple Light Mode · Ceramic White & Brushed Silver)
+     ========================================================= */
+
+  .live-key-meter {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(128,128,128,0.24);
+    overflow: hidden;
+    margin-top: 3px;
+  }
+  .live-key-meter-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: #3DDC84;
+    transition: width 0.22s ease;
+  }
+  .obs-rec-card {
+    border-color: rgba(255, 59, 31, 0.85) !important;
+    box-shadow: 0 0 18px rgba(255, 59, 31, 0.26), inset 0 0 16px rgba(255, 59, 31, 0.16) !important;
+  }
+  .ha-lit-card {
+    border-color: rgba(255, 191, 36, 0.78) !important;
+    box-shadow: inset 0 0 20px rgba(255, 191, 36, 0.16) !important;
+  }
+  .hold-pip {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 8.5px;
+    opacity: 0.65;
+  }
+
+  /* 11. CUPERTINO CRISTAL (Apple Dark Translucent Control Center · Bubbles & Pills) */
+  .theme-cupertino {
+    background-color: #0D1426;
+    background-image:
+      radial-gradient(circle at 16% 18%, rgba(10, 132, 255, 0.34), transparent 48%),
+      radial-gradient(circle at 84% 78%, rgba(94, 92, 230, 0.28), transparent 52%),
+      linear-gradient(145deg, #132142 0%, #0E162B 55%, #090E1C 100%);
+    color: #F5F8FF;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+  }
+  .theme-cupertino .pad-card {
+    background: rgba(255, 255, 255, 0.12);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    backdrop-filter: blur(26px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 26px;
+    box-shadow: 0 12px 28px rgba(0, 8, 26, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    padding: 13px 15px;
+  }
+  .theme-cupertino .span-1x1 .pad-card:not(.widget-card) {
+    border-radius: 36px;
+    -webkit-align-items: center;
+    align-items: center;
+    text-align: center;
+  }
+  .theme-cupertino .span-1x1 .pad-card:not(.widget-card) .tl {
+    width: 100%;
+    -webkit-justify-content: center;
+    justify-content: center;
+  }
+  .theme-cupertino .span-1x1 .pad-card:not(.widget-card) .tl span:first-child {
+    display: none;
+  }
+  .theme-cupertino .span-horiz .pad-card {
+    border-radius: 32px;
+  }
+  .theme-cupertino .span-1x1 .pad-card:not(.widget-card) .glyph-wrap {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.14);
+    -webkit-justify-content: center;
+    justify-content: center;
+    margin: auto;
+  }
+  .theme-cupertino .pad-card.toggle-on-card {
+    background: rgba(10, 132, 255, 0.84) !important;
+    border-color: rgba(255, 255, 255, 0.48) !important;
+    box-shadow: 0 10px 26px rgba(10, 132, 255, 0.36) !important;
+  }
+  .theme-cupertino .pad-card.mic-live-card,
+  .theme-cupertino .pad-card.obs-rec-card {
+    background: rgba(255, 69, 58, 0.82) !important;
+    border-color: rgba(255, 255, 255, 0.45) !important;
+  }
+  .theme-cupertino .tl, .theme-cupertino .kname {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+    letter-spacing: 0.02em;
+  }
+  .theme-cupertino .tl { font-size: 9.5px; opacity: 0.68; text-transform: none; }
+  .theme-cupertino .kname { font-size: 12px; font-weight: 600; }
+  .theme-cupertino .clk-display, .theme-cupertino .wth-big, .theme-cupertino .vol-num {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .theme-cupertino .vol-seg-horiz {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 4px;
+    height: 32px;
+  }
+  .theme-cupertino .vol-seg-horiz i {
+    margin-right: 1px;
+    border-radius: 999px;
+    background: transparent;
+  }
+  .theme-cupertino .vol-seg-horiz i.on {
+    background: rgba(255, 255, 255, 0.92);
+  }
+  .theme-cupertino .mini-btn, .theme-cupertino .np-cbtn, .theme-cupertino .vol-step-btn {
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  /* 12. CAPSULA FLUIDA (Modern Organic Non-Square · 100% Circular Buttons & Stadium Capsules) */
+  .theme-capsula {
+    background-color: #0F0D16;
+    background-image:
+      radial-gradient(circle at 50% 10%, rgba(167, 139, 250, 0.22), transparent 52%),
+      radial-gradient(circle at 18% 85%, rgba(52, 211, 153, 0.14), transparent 46%),
+      linear-gradient(180deg, #13101D 0%, #0B0A11 100%);
+    color: #F8FAFC;
+    font-family: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  .theme-capsula .pad-card {
+    background: rgba(29, 26, 43, 0.92);
+    border: 1.6px solid rgba(167, 139, 250, 0.36);
+    border-radius: 36px;
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.42);
+    transition: -webkit-transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.18s ease;
+  }
+  .theme-capsula .pad-card.pressed {
+    -webkit-transform: scale(0.92);
+    transform: scale(0.92);
+  }
+  /* 1x1 Buttons become sculpted circular orbs / full capsules — ZERO square corners! */
+  .theme-capsula .span-1x1 .pad-card:not(.widget-card) {
+    border-radius: 999px;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    text-align: center;
+    padding: 10px 12px;
+    background: radial-gradient(circle at 50% 35%, rgba(44, 39, 66, 0.96), rgba(22, 19, 34, 0.96));
+  }
+  .theme-capsula .span-1x1:nth-child(4n+1) .pad-card:not(.widget-card) { border-color: rgba(167, 139, 250, 0.72); }
+  .theme-capsula .span-1x1:nth-child(4n+2) .pad-card:not(.widget-card) { border-color: rgba(52, 211, 153, 0.72); }
+  .theme-capsula .span-1x1:nth-child(4n+3) .pad-card:not(.widget-card) { border-color: rgba(56, 189, 248, 0.72); }
+  .theme-capsula .span-1x1:nth-child(4n+4) .pad-card:not(.widget-card) { border-color: rgba(251, 113, 133, 0.72); }
+  .theme-capsula .span-1x1 .pad-card:not(.widget-card) .tl span:first-child { display: none; }
+  .theme-capsula .span-1x1 .pad-card:not(.widget-card) .tl {
+    -webkit-justify-content: center;
+    justify-content: center;
+    font-size: 8.5px;
+  }
+  .theme-capsula .span-1x1 .pad-card:not(.widget-card) .glyph-wrap {
+    margin: 4px auto;
+    -webkit-justify-content: center;
+    justify-content: center;
+  }
+  .theme-capsula .span-horiz .pad-card {
+    border-radius: 999px;
+    padding: 11px 22px;
+  }
+  .theme-capsula .span-vert .pad-card {
+    border-radius: 999px;
+    padding: 16px 11px;
+  }
+  .theme-capsula .np-art-box {
+    border-radius: 50%;
+  }
+  .theme-capsula .mini-btn, .theme-capsula .np-cbtn, .theme-capsula .vol-step-btn, .theme-capsula .qb-row, .theme-capsula .clip-row {
+    border-radius: 999px;
+  }
+  .theme-capsula .clk-display, .theme-capsula .wth-big, .theme-capsula .vol-num {
+    font-family: "Hanken Grotesk", -apple-system, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .theme-capsula .vol-seg-horiz {
+    background: rgba(255,255,255,0.07);
+    border-radius: 999px;
+    padding: 4px;
+  }
+  .theme-capsula .vol-seg-horiz i { border-radius: 999px; margin-right: 2px; }
+  .theme-capsula .vol-seg-horiz i.on { background: #A78BFA; }
+
+  /* 13. ALUMINIO STUDIO (Apple Light Mode · Porcelain White & Brushed Silver) */
+  .theme-aluminio {
+    background: linear-gradient(145deg, #F3F6FB 0%, #DFE6F1 100%);
+    color: #1D1D1F;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+  }
+  .theme-aluminio .pad-card {
+    background: rgba(255, 255, 255, 0.90);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    color: #1D1D1F;
+    border: 1px solid #FFFFFF;
+    border-radius: 26px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+    padding: 13px 15px;
+  }
+  .theme-aluminio .span-1x1 .pad-card:not(.widget-card) {
+    border-radius: 32px;
+  }
+  .theme-aluminio .span-horiz .pad-card {
+    border-radius: 30px;
+  }
+  .theme-aluminio .pad-card.toggle-on-card {
+    background: #007AFF !important;
+    color: #FFFFFF !important;
+    border-color: #007AFF !important;
+    box-shadow: 0 10px 22px rgba(0, 122, 255, 0.28) !important;
+  }
+  .theme-aluminio .pad-card.mic-live-card,
+  .theme-aluminio .pad-card.obs-rec-card {
+    background: #FF3B30 !important;
+    color: #FFFFFF !important;
+    border-color: #FF3B30 !important;
+  }
+  .theme-aluminio .tl, .theme-aluminio .kname {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+    letter-spacing: 0.02em;
+  }
+  .theme-aluminio .kname { font-size: 12px; font-weight: 600; }
+  .theme-aluminio .clk-display, .theme-aluminio .wth-big, .theme-aluminio .vol-num {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .theme-aluminio .mini-btn, .theme-aluminio .np-cbtn, .theme-aluminio .vol-step-btn {
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.06);
+    border-color: rgba(15, 23, 42, 0.10);
+    color: #1D1D1F;
+  }
+  .theme-aluminio .vol-seg-horiz i.on, .theme-aluminio .vol-seg-vert i.on {
+    background: #007AFF;
+  }
+
+  /* =========================================================
      6-DIGIT PAIRING OVERLAY (Tacto Boxed Digits + Drain Bar)
      ========================================================= */
   #pair-overlay {
@@ -1592,6 +1842,7 @@ public enum WebClientHTML {
     <div class="pb-left">
       <span id="conn-dot" class="sig-led"></span>
       <span id="conn-label">CONECTANDO</span>
+      <span id="ver-badge" class="pb-btn" style="margin-left:8px; opacity:0.85; cursor:default;">v1.2.0</span>
       <span id="brand-logo" style="margin-left:10px; font-weight:700;"></span>
     </div>
     <div class="pb-right">
@@ -1624,6 +1875,7 @@ public enum WebClientHTML {
     <div id="sb-date" style="font-family:var(--f-mono); font-size:12px; letter-spacing:0.22em; color:#FF3B1F; margin-bottom:10px;">TACTO · STANDBY</div>
     <div id="sb-clock">--:--</div>
     <div id="sb-sub">Clima en vivo</div>
+    <div id="sb-agenda" style="margin-top:10px; font-family:var(--f-mono); font-size:12.5px; color:#0A84FF;"></div>
     <div id="sb-media"></div>
     <div style="margin-top:24px; font-family:var(--f-mono); font-size:9.5px; letter-spacing:0.18em; opacity:0.42;">TOCA PARA VOLVER AL PANEL</div>
   </div>
@@ -1674,6 +1926,21 @@ public enum WebClientHTML {
         <span class="mini-btn" onclick="sendRemoteKeyboardText(false)">ESCRIBIR</span>
         <span class="mini-btn" onclick="sendRemoteKeyboardText(true)" style="margin-left:5px; background:#FF3B1F; color:#0A0A0A; border-color:#FF3B1F;">INTRO &#9166;</span>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Note / Voice Dictation Modal -> Apple Notes or Obsidian -->
+<div id="note-modal" style="position:fixed; left:0; right:0; top:0; bottom:0; background:rgba(0,0,0,0.78); z-index:123; display:none; -webkit-align-items:flex-start; align-items:flex-start; -webkit-justify-content:center; justify-content:center; padding-top:30px;" onclick="if(event.target.id==='note-modal')closeQuickNoteModal()">
+  <div style="width:520px; max-width:94vw; background:#141418; border:1px solid #2E3240; border-radius:22px; padding:16px; color:#F5F8FF; box-shadow:0 24px 60px rgba(0,0,0,0.85);">
+    <div class="tl" style="margin-bottom:8px;"><span id="note-modal-title">NOTA RÁPIDA / DICTADO POR VOZ</span><span onclick="closeQuickNoteModal()" style="cursor:pointer; color:#FF3B1F;">CERRAR &#10005;</span></div>
+    <textarea id="note-input" placeholder="Escribe o usa el micrófono de dictado de tu teclado..." style="width:100%; height:96px; padding:10px 12px; border-radius:14px; border:1px solid #353B4C; background:#0A0B0F; color:#F5F8FF; font-family:var(--f-body); font-size:15px; outline:none; resize:none; -webkit-user-select:text; user-select:text;"></textarea>
+    <div style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; -webkit-align-items:center; align-items:center; margin-top:10px;">
+      <div>
+        <span class="mini-btn" id="note-tgt-apple" onclick="setQuickNoteTarget('appleNotes')" style="margin-right:6px;">&#128210; APPLE NOTES</span>
+        <span class="mini-btn" id="note-tgt-obs" onclick="setQuickNoteTarget('obsidian')">&#128142; OBSIDIAN</span>
+      </div>
+      <span class="mini-btn" onclick="submitQuickNoteModal()" style="background:#0A84FF; color:#FFFFFF; border-color:#0A84FF; padding:7px 14px;">GUARDAR EN MAC &#10003;</span>
     </div>
   </div>
 </div>
@@ -1746,6 +2013,10 @@ var autoAwakeAppliedOnce = false;
 var mediaHubSourceMap = {};
 var ytSpeedCycle = 1.0;
 var localLangOverride = "";
+var holdPressTimer = null;
+var holdConsumedClickId = "";
+var activeQuickNoteTarget = "appleNotes";
+var appVolLockUntil = 0;
 
 var I18N_STRINGS = {
   "es": {
@@ -2467,11 +2738,14 @@ function mergeIncomingLiveState(incoming) {
   var keepOutVol = (nowMs < volDragLockUntil);
   var keepMicVol = (nowMs < micDragLockUntil);
   var keepDim = (nowMs < dimDragLockUntil);
+  var keepAppVol = (nowMs < appVolLockUntil);
   var prevOut = liveState.outputVolume;
   var prevOutMute = liveState.outputMuted;
   var prevMic = liveState.inputVolume;
   var prevMicMute = liveState.inputMuted;
   var prevDim = liveState.monitorSoftwareBrightness;
+  var prevSpVol = liveState.spotifyVolume;
+  var prevMuVol = liveState.musicVolume;
 
   if (incoming.latestToastId && incoming.latestToastId.length > 0) {
     if (lastSeenToastId === "") {
@@ -2497,6 +2771,13 @@ function mergeIncomingLiveState(incoming) {
   }
   if (keepDim && typeof prevDim === "number") {
     liveState.monitorSoftwareBrightness = prevDim;
+  }
+  if (keepAppVol) {
+    if (typeof prevSpVol === "number") liveState.spotifyVolume = prevSpVol;
+    if (typeof prevMuVol === "number") liveState.musicVolume = prevMuVol;
+  }
+  if (liveState.appVersion) {
+    setText("ver-badge", "v" + liveState.appVersion);
   }
 }
 
@@ -2564,18 +2845,27 @@ function updateAutoProfileBadge() {
 
 function evaluateAutoProfileSwitch() {
   if (!appConfig || appConfig.autoSwitchPagesByApp === false || autoProfileLocked) return;
-  var frontPath = liveState.frontmostAppPath || "";
-  if (!frontPath || frontPath === lastAutoFrontAppPath) return;
-  lastAutoFrontAppPath = frontPath;
+  var frontPath = (liveState.frontmostAppPath || "") + "";
+  var frontName = (liveState.frontmostApp || "") + "";
+  var frontSig = frontPath + "|" + frontName;
+  if ((!frontPath && !frontName) || frontSig === lastAutoFrontAppPath) return;
+  lastAutoFrontAppPath = frontSig;
 
+  var pLow = frontPath.toLowerCase();
+  var nLow = frontName.toLowerCase();
   var matchedPage = null;
   for (var i = 0; i < appConfig.pages.length; i++) {
     var p = appConfig.pages[i];
-    if (!p.isHidden && p.autoSwitchAppPath && p.autoSwitchAppPath.length > 0) {
-      if (frontPath.toLowerCase() === p.autoSwitchAppPath.toLowerCase()) {
-        matchedPage = p;
-        break;
+    if (!p.isHidden && !p.parentId && p.autoSwitchAppPath && p.autoSwitchAppPath.length > 0) {
+      var parts = p.autoSwitchAppPath.split(",");
+      for (var k = 0; k < parts.length; k++) {
+        var tok = parts[k].replace(/^\s+|\s+$/g, "").toLowerCase();
+        if (!tok) continue;
+        if (pLow && (pLow === tok || pLow.indexOf(tok) !== -1)) { matchedPage = p; break; }
+        var baseTok = tok.replace(/\.app$/i, "").split("/").pop();
+        if (nLow && baseTok && (nLow === baseTok || nLow.indexOf(baseTok) !== -1)) { matchedPage = p; break; }
       }
+      if (matchedPage) break;
     }
   }
 
@@ -2630,12 +2920,20 @@ function evaluateStandbyState() {
     return;
   }
   var limitSec = Math.max(60, (appConfig.standbyTimeoutMinutes || 10) * 60);
+  var trigMode = appConfig.standbyTriggerMode || "pad";
   var macIdle = liveState.macIdleSeconds || 0;
   var localIdle = Math.floor((new Date().getTime() - lastLocalTouchMs) / 1000);
-  if (!standbyActive && macIdle >= limitSec && localIdle >= 30) {
-    setStandbyVisible(true);
-  } else if (standbyActive && macIdle < 4) {
-    setStandbyVisible(false);
+  if (trigMode === "mac") {
+    if (!standbyActive && macIdle >= limitSec && localIdle >= 30) {
+      setStandbyVisible(true);
+    } else if (standbyActive && macIdle < 4) {
+      setStandbyVisible(false);
+    }
+  } else {
+    /* Default v1.2.0: Clock + Weather screensaver activates when the tablet/pad itself is untouched for X minutes */
+    if (!standbyActive && localIdle >= limitSec) {
+      setStandbyVisible(true);
+    }
   }
 }
 
@@ -2652,6 +2950,8 @@ function renderStandbyClock() {
   var wTemp = (typeof liveState.weatherTemp === "number") ? Math.round(liveState.weatherTemp) + "°" : "";
   var wCond = liveState.weatherCondition || "";
   setText("sb-sub", wCity + " " + wTemp + (wCond ? (" · " + wCond) : ""));
+  var evs = liveState.calendarEvents || [];
+  setText("sb-agenda", evs.length > 0 ? ("📅 " + evs[0].timeLabel + " · " + evs[0].title) : "");
   var npTxt = (liveState.isPlaying && liveState.nowPlayingTitle) ? ("♪ " + liveState.nowPlayingTitle + (liveState.nowPlayingArtist ? (" — " + liveState.nowPlayingArtist) : "")) : "";
   setText("sb-media", npTxt);
   var inner = document.getElementById("sb-inner");
@@ -2776,13 +3076,20 @@ function goParentPage() {
 function mobilePortraitBoxForItem(item) {
   if (item.kind === "widget" && item.widget) {
     var wt = item.widget.type;
-    if (wt === "screenMirror" || wt === "remoteTrackpad" || wt === "qbittorrent" || wt === "dropAndSearch") return { w: "100%", h: "280px" };
-    if (wt === "mediaHub") return { w: "100%", h: "236px" };
+    if (wt === "screenMirror" || wt === "remoteTrackpad" || wt === "qbittorrent" || wt === "dropAndSearch" || wt === "obsStudio") return { w: "100%", h: "284px" };
+    if (wt === "mediaHub" || wt === "homeAssistant" || wt === "calendarAgenda" || wt === "macReminders" || wt === "audioMixer") return { w: "100%", h: "236px" };
     if (wt === "plexNowPlaying" || wt === "storageDisks" || wt === "rotaryDial" || wt === "clipboardHistory" || wt === "numpad" || wt === "systemStats" || wt === "worldClock" || wt === "photoSlideshow") return { w: "100%", h: "198px" };
     if (wt === "clock" || wt === "nowPlaying" || wt === "volume" || wt === "monitorDimmer" || wt === "levelMeter" || wt === "timer" || wt === "pomodoro") return { w: "100%", h: "114px" };
     return { w: "50%", h: "112px" };
   }
   return { w: "50%", h: "96px" };
+}
+
+function spanGeometryClass(cs, rs) {
+  if (cs === 1 && rs === 1) return "span-1x1";
+  if (cs >= 2 && rs === 1) return "span-horiz";
+  if (cs === 1 && rs >= 2) return "span-vert";
+  return "span-large";
 }
 
 function renderCurrentPageGrid() {
@@ -2808,7 +3115,8 @@ function renderCurrentPageGrid() {
     for (var pi = 0; pi < sorted.length; pi++) {
       var pItem = sorted[pi];
       var box = mobilePortraitBoxForItem(pItem);
-      html += '<div class="cell-wrap" style="width:' + box.w + '; height:' + box.h + ';">';
+      var pSpanCls = (pItem.kind === "button") ? "span-1x1" : (box.h === "114px" ? "span-horiz" : "span-large");
+      html += '<div class="cell-wrap ' + pSpanCls + '" style="width:' + box.w + '; height:' + box.h + ';">';
       if (pItem.kind === "widget" && pItem.widget) {
         html += renderWidgetCard(pItem);
       } else {
@@ -2827,8 +3135,9 @@ function renderCurrentPageGrid() {
       var topPct = (item.row / rows) * 100;
       var widthPct = (cs / cols) * 100;
       var heightPct = (rs / rows) * 100;
+      var sCls = spanGeometryClass(cs, rs);
 
-      html += '<div class="cell-wrap" style="left:' + leftPct + '%; top:' + topPct + '%; width:' + widthPct + '%; height:' + heightPct + '%;">';
+      html += '<div class="cell-wrap ' + sCls + '" style="left:' + leftPct + '%; top:' + topPct + '%; width:' + widthPct + '%; height:' + heightPct + '%;">';
       if (item.kind === "widget" && item.widget) {
         html += renderWidgetCard(item);
       } else {
@@ -2857,13 +3166,17 @@ function actionCategoryLabel(item) {
   if (t === "systemAction") return "SISTEMA";
   if (t === "switchAudioOutput") return "AUDIO";
   if (t === "runShortcut") return "ATAJOS";
+  if (t === "obsControl") return "OBS";
+  if (t === "homeAssistant") return "CASA";
+  if (t === "quickNote") return "NOTA";
   return "MACRO";
 }
 
 function renderButtonCard(item) {
-  var isMicToggle = item.action && item.action.type === "mediaControl" && item.action.mediaCommand === "muteMic";
+  var isMicToggle = item.action && item.action.type === "mediaControl" && item.action.mediaCommand === "muteMic" && (!item.liveBadgeMode || item.liveBadgeMode === "auto");
   var cat = actionCategoryLabel(item);
   var badge = item.subtitle ? escapeHTML(item.subtitle) : (item.action && item.action.type === "openPage" ? "DIR ›" : "");
+  var hasHold = !!item.holdAction;
 
   var borderStyle = "";
   var extraClass = "";
@@ -2875,9 +3188,9 @@ function renderButtonCard(item) {
 
   if (isMicToggle) {
     return '<div class="pad-card mic-live-card" id="card-' + item.id + '"'
-         + ' ontouchstart="cardPress(this)" ontouchend="cardRelease(this)" onmousedown="cardPress(this)" onmouseup="cardRelease(this)"'
-         + ' onclick="triggerButton(\'' + item.id + '\')">'
-         + '  <div class="tl"><span>MIC</span><span>' + (badge || "GLOBAL") + '</span></div>'
+         + ' ontouchstart="cardPress(this,\'' + item.id + '\')" ontouchend="cardRelease(this)" ontouchcancel="cardRelease(this)" onmousedown="cardPress(this,\'' + item.id + '\')" onmouseup="cardRelease(this)"'
+         + ' onclick="triggerButton(\'' + item.id + '\', false)">'
+         + '  <div class="tl"><span>MIC</span><span>' + (badge || "GLOBAL") + (hasHold ? '<span class="hold-pip">&#9201;</span>' : '') + '</span></div>'
          + '  <div class="mic-state-row"><span class="mic-ring live" id="mring-' + item.id + '"></span><span id="mtxt-' + item.id + '">ABIERTO</span></div>'
          + '  <div class="kname" id="msub-' + item.id + '">Silenciar</div>'
          + '</div>';
@@ -2887,37 +3200,75 @@ function renderButtonCard(item) {
   var labelDisp = (th === "fosforo") ? ("[" + item.label.toLowerCase() + "]") : item.label;
 
   return '<div class="pad-card' + extraClass + '" id="card-' + item.id + '"' + borderStyle
-       + ' ontouchstart="cardPress(this)" ontouchend="cardRelease(this)" onmousedown="cardPress(this)" onmouseup="cardRelease(this)"'
-       + ' onclick="triggerButton(\'' + item.id + '\')">'
+       + ' ontouchstart="cardPress(this,\'' + item.id + '\')" ontouchend="cardRelease(this)" ontouchcancel="cardRelease(this)" onmousedown="cardPress(this,\'' + item.id + '\')" onmouseup="cardRelease(this)"'
+       + ' onclick="triggerButton(\'' + item.id + '\', false)">'
        + '  <div class="tl"><span>' + cat + '</span><span id="bbadge-' + item.id + '">' + badge + '</span></div>'
        + '  <div class="glyph-wrap" id="bicon-' + item.id + '">' + renderVectorOrEmoji(item.icon) + '</div>'
-       + '  <div class="kname">' + escapeHTML(labelDisp) + '</div>'
+       + '  <div style="position:relative; z-index:2; width:100%;">'
+       + '    <div class="kname" id="bname-' + item.id + '">' + escapeHTML(labelDisp) + (hasHold ? '<span class="hold-pip" title="Mantener 0,6s">&#9201;</span>' : '') + '</div>'
+       + '    <div class="live-key-meter" id="bmeter-wrap-' + item.id + '" style="display:none;"><div class="live-key-meter-fill" id="bmeter-' + item.id + '" style="width:0%;"></div></div>'
+       + '  </div>'
        + '</div>';
 }
 
-function cardPress(el) { if (el.className.indexOf("pressed") === -1) el.className += " pressed"; }
-function cardRelease(el) { el.className = el.className.replace(" pressed", ""); }
-
-function triggerButton(itemId) {
+function findItemInCurrentPage(itemId) {
   var page = findPage(currentPageId);
-  if (!page) return;
-  var item = null;
+  if (!page) return null;
   for (var i = 0; i < page.items.length; i++) {
-    if (page.items[i].id === itemId) { item = page.items[i]; break; }
+    if (page.items[i].id === itemId) return page.items[i];
   }
+  return null;
+}
+
+function cardPress(el, itemId) {
+  if (el.className.indexOf("pressed") === -1) el.className += " pressed";
+  if (holdPressTimer) { clearTimeout(holdPressTimer); holdPressTimer = null; }
+  var item = itemId ? findItemInCurrentPage(itemId) : null;
+  if (item && item.holdAction) {
+    holdPressTimer = setTimeout(function() {
+      holdPressTimer = null;
+      holdConsumedClickId = itemId;
+      el.className = el.className.replace(" pressed", "");
+      if (navigator.vibrate) { try { navigator.vibrate([14, 24, 18]); } catch (e) {} }
+      playClickBeep(780);
+      triggerButton(itemId, true);
+    }, 580);
+  }
+}
+function cardRelease(el) {
+  el.className = el.className.replace(" pressed", "");
+  if (holdPressTimer) { clearTimeout(holdPressTimer); holdPressTimer = null; }
+}
+
+function triggerButton(itemId, isHold) {
+  if (!isHold && holdConsumedClickId === itemId) {
+    holdConsumedClickId = "";
+    return;
+  }
+  var item = findItemInCurrentPage(itemId);
   if (!item) return;
-  playClickBeep(540);
-  if (item.action) {
-    if (item.action.type === "openPage" && item.action.targetPageId) {
-      switchToPage(item.action.targetPageId, 1);
+  var act = (isHold && item.holdAction) ? item.holdAction : item.action;
+  if (!isHold) playClickBeep(540);
+
+  if (act) {
+    if (!isHold && act.type === "openPage" && act.targetPageId) {
+      switchToPage(act.targetPageId, 1);
       return;
     }
-    if (item.action.type === "goBack") {
+    if (!isHold && act.type === "goBack") {
       goParentPage();
       return;
     }
+    if (act.type === "quickNote" && (!act.text || act.text.replace(/^\s+|\s+$/g, "") === "")) {
+      openQuickNoteModal(act.noteTarget || "appleNotes");
+      return;
+    }
   }
-  sendCommand({ kind: "button", itemId: item.id });
+  if (isHold) {
+    var hTitle = item.holdLabel && item.holdLabel.length > 0 ? item.holdLabel : (item.label + " (Mantener)");
+    showToastBanner("⏱ " + hTitle);
+  }
+  sendCommand({ kind: "button", itemId: item.id, longPress: !!isHold });
 }
 
 /* =====================================================================
@@ -3193,6 +3544,57 @@ function renderWidgetCard(item) {
           + '  <div class="stat-row"><span>RED</span><span id="w-sys-net-' + id + '">0 KB/s</span></div>'
           + '</div>'
           + '<div class="tl"><span id="w-sys-acc-' + id + '">MAC</span></div>';
+
+  } else if (w.type === "obsStudio") {
+    inner = '<div class="tl">'
+          + '  <span id="w-obs-hdr-' + id + '">OBS STUDIO</span>'
+          + '  <span id="w-obs-live-' + id + '" style="color:#3DDC84;">ESPERA</span>'
+          + '</div>'
+          + '<div class="qb-list" id="w-obs-body-' + id + '"></div>';
+
+  } else if (w.type === "homeAssistant") {
+    inner = '<div class="tl">'
+          + '  <span>HOME ASSISTANT</span>'
+          + '  <span id="w-ha-stat-' + id + '" style="color:#FFB000;">DOMÓTICA</span>'
+          + '</div>'
+          + '<div class="qb-list" id="w-ha-list-' + id + '"></div>';
+
+  } else if (w.type === "calendarAgenda") {
+    inner = '<div class="tl">'
+          + '  <span>CALENDARIO MACOS</span>'
+          + '  <span onclick="sendAgendaOp(\'openCalendarApp\',\'\',\'\')" style="cursor:pointer; color:#0A84FF;">ABRIR &#8599;</span>'
+          + '</div>'
+          + '<div class="qb-list" id="w-cal-list-' + id + '"></div>';
+
+  } else if (w.type === "macReminders") {
+    inner = '<div class="tl">'
+          + '  <span>RECORDATORIOS</span>'
+          + '  <span id="w-rem-cnt-' + id + '" style="color:#3DDC84;">MAC</span>'
+          + '</div>'
+          + '<div style="display:-webkit-flex; display:flex; margin-top:4px;">'
+          + '  <input class="drop-search-input" id="w-rem-inp-' + id + '" type="text" placeholder="+ Nuevo recordatorio..." onkeydown="if(event.keyCode===13){submitQuickReminder(\'' + id + '\');}">'
+          + '  <span class="mini-btn" style="margin-left:5px; line-height:18px;" onclick="submitQuickReminder(\'' + id + '\')">+</span>'
+          + '</div>'
+          + '<div class="qb-list" id="w-rem-list-' + id + '"></div>';
+
+  } else if (w.type === "audioMixer") {
+    inner = '<div class="tl">'
+          + '  <span>AUDIO &amp; AIRPODS</span>'
+          + '  <span onclick="cycleAudioDevice()" style="cursor:pointer; color:#0A84FF;">CAMBIAR &#8635;</span>'
+          + '</div>'
+          + '<div id="w-mix-devs-' + id + '" style="display:-webkit-flex; display:flex; -webkit-flex-wrap:wrap; flex-wrap:wrap; gap:4px; margin:5px 0;"></div>'
+          + '<div style="margin:auto 0;">'
+          + '  <div class="tl" style="margin-bottom:2px;"><span>&#128266; MAC GENERAL</span><span id="w-mix-macv-' + id + '">50%</span></div>'
+          + '  <div class="np-prog-segs" ontouchstart="startFaderDrag(event, this, \'volHoriz\')" onmousedown="startFaderDrag(event, this, \'volHoriz\')" style="cursor:pointer; height:11px; padding:2px 0; touch-action:none;">' + buildSegmentsHTML("w-mix-macs-" + id, 14) + '</div>'
+          + '  <div class="tl" style="margin:6px 0 2px 0;"><span>&#127925; SPOTIFY</span><span id="w-mix-spv-' + id + '">80%</span></div>'
+          + '  <div class="np-prog-segs" ontouchstart="startFaderDrag(event, this, \'spVolHoriz\')" onmousedown="startFaderDrag(event, this, \'spVolHoriz\')" style="cursor:pointer; height:11px; padding:2px 0; touch-action:none;">' + buildSegmentsHTML("w-mix-sps-" + id, 14) + '</div>'
+          + '  <div class="tl" style="margin:6px 0 2px 0;"><span>&#127911; APPLE MUSIC</span><span id="w-mix-muv-' + id + '">80%</span></div>'
+          + '  <div class="np-prog-segs" ontouchstart="startFaderDrag(event, this, \'muVolHoriz\')" onmousedown="startFaderDrag(event, this, \'muVolHoriz\')" style="cursor:pointer; height:11px; padding:2px 0; touch-action:none;">' + buildSegmentsHTML("w-mix-mus-" + id, 14) + '</div>'
+          + '</div>'
+          + '<div class="mini-row" style="margin-top:4px;">'
+          + '  <span class="mini-btn" onclick="openQuickNoteModal(\'appleNotes\')">&#128210; NOTA MAC</span>'
+          + '  <span class="mini-btn" onclick="openQuickNoteModal(\'obsidian\')">&#128142; OBSIDIAN</span>'
+          + '</div>';
   }
 
   return '<div class="pad-card widget-card wtype-' + w.type + '" id="wcard-' + id + '">' + inner + '</div>';
@@ -3293,6 +3695,20 @@ function applyFaderPointer(ev, forceSend) {
       activeFaderDrag.lastVal = dPct;
       lastFaderSendMs = nowMs;
       sendCommand({ kind: "monitorBrightness", value: dPct });
+    }
+    return;
+  }
+
+  if (mode === "spVolHoriz" || mode === "muVolHoriz") {
+    var targetApp = (mode === "spVolHoriz") ? "spotify" : "music";
+    appVolLockUntil = nowMs + 600;
+    if (targetApp === "spotify") liveState.spotifyVolume = pct;
+    else liveState.musicVolume = pct;
+    updateLiveWidgetsInPlace();
+    if (forceSend || (pct !== activeFaderDrag.lastVal && (nowMs - lastFaderSendMs > 55))) {
+      activeFaderDrag.lastVal = pct;
+      lastFaderSendMs = nowMs;
+      sendCommand({ kind: "appVolume", app: targetApp, value: pct });
     }
     return;
   }
@@ -4224,10 +4640,56 @@ function updateLiveWidgetsInPlace() {
     var item = page.items[i];
     var id = item.id;
 
-    /* Dynamic Mic Tile & Stateful Toggle (Sí/No) Buttons Update */
-    if (item.kind === "button" && item.action) {
+    /* Dynamic Mic Tile, v1.2.0 Live Keycap Telemetry & Stateful Toggle (Sí/No) Buttons Update */
+    if (item.kind === "button") {
       var act = item.action;
-      if (act.type === "mediaControl" && act.mediaCommand === "muteMic") {
+      var lMode = item.liveBadgeMode || "auto";
+      var bMeterWrap = document.getElementById("bmeter-wrap-" + id);
+      var bMeterFill = document.getElementById("bmeter-" + id);
+      var bBadgeEl = document.getElementById("bbadge-" + id);
+      var bCardEl = document.getElementById("card-" + id);
+
+      if (lMode === "cpu" || lMode === "ram" || lMode === "cpuRam" || lMode === "battery" || lMode === "micState" || lMode === "obsRecStream" || lMode === "audioDevice" || lMode === "trashState") {
+        var cpuV = liveState.cpuUsage || 0, ramV = liveState.memoryUsage || 0;
+        if (lMode === "cpu") {
+          if (bBadgeEl) bBadgeEl.textContent = "CPU " + cpuV + "%";
+          if (bMeterWrap && bMeterFill) { bMeterWrap.style.display = "block"; bMeterFill.style.width = cpuV + "%"; bMeterFill.style.background = cpuV > 80 ? "#FF3B1F" : "#2EE6D6"; }
+        } else if (lMode === "ram") {
+          if (bBadgeEl) bBadgeEl.textContent = "RAM " + ramV + "%";
+          if (bMeterWrap && bMeterFill) { bMeterWrap.style.display = "block"; bMeterFill.style.width = ramV + "%"; bMeterFill.style.background = ramV > 85 ? "#FFB000" : "#A78BFA"; }
+        } else if (lMode === "cpuRam") {
+          if (bBadgeEl) bBadgeEl.textContent = cpuV + "% · " + ramV + "%";
+          if (bMeterWrap && bMeterFill) { bMeterWrap.style.display = "block"; bMeterFill.style.width = Math.max(cpuV, ramV) + "%"; bMeterFill.style.background = "#2EE6D6"; }
+        } else if (lMode === "battery") {
+          var batV = (typeof liveState.macBatteryPercent === "number") ? liveState.macBatteryPercent : 100;
+          if (bBadgeEl) bBadgeEl.textContent = (liveState.macBatteryCharging ? "⚡ " : "") + batV + "%";
+          if (bMeterWrap && bMeterFill) { bMeterWrap.style.display = "block"; bMeterFill.style.width = batV + "%"; bMeterFill.style.background = "#3DDC84"; }
+        } else if (lMode === "micState") {
+          if (bBadgeEl) bBadgeEl.textContent = isMicMuted ? "MUTE" : "ABIERTO";
+          if (bCardEl) {
+            var mc = bCardEl.className.replace(" mic-live-card", "");
+            bCardEl.className = isMicMuted ? mc : (mc + " mic-live-card");
+          }
+        } else if (lMode === "obsRecStream") {
+          var isLiveOBS = !!(liveState.obsStreaming || liveState.obsRecording);
+          var obsTag = liveState.obsStreaming ? ("LIVE " + (liveState.obsStreamTimecode || "")) : (liveState.obsRecording ? ("REC " + (liveState.obsRecordTimecode || "")) : "EN ESPERA");
+          if (bBadgeEl) bBadgeEl.textContent = obsTag;
+          if (bCardEl) {
+            var oc = bCardEl.className.replace(" obs-rec-card", "");
+            bCardEl.className = isLiveOBS ? (oc + " obs-rec-card") : oc;
+          }
+        } else if (lMode === "audioDevice") {
+          var devName = (liveState.currentAudioDevice || "Mac").substring(0, 14);
+          if (bBadgeEl) bBadgeEl.textContent = devName;
+          if (bCardEl) {
+            var ac = bCardEl.className.replace(" toggle-on-card", "");
+            bCardEl.className = (devName.toLowerCase().indexOf("airpods") !== -1) ? (ac + " toggle-on-card") : ac;
+          }
+        } else if (lMode === "trashState") {
+          var trCnt = liveState.trashItemCount || 0;
+          if (bBadgeEl) bBadgeEl.textContent = liveState.trashSizeLabel || (trCnt > 0 ? (trCnt + " ÍTEMS") : "VACÍA");
+        }
+      } else if (act && act.type === "mediaControl" && act.mediaCommand === "muteMic") {
         var card = document.getElementById("card-" + id);
         var ring = document.getElementById("mring-" + id);
         var txt = document.getElementById("mtxt-" + id);
@@ -4236,7 +4698,33 @@ function updateLiveWidgetsInPlace() {
         if (ring) ring.className = isMicMuted ? "mic-ring" : "mic-ring live";
         if (txt) txt.textContent = isMicMuted ? "CERRADO" : "ABIERTO";
         if (sub) sub.textContent = isMicMuted ? "Activar micro" : "Silenciar";
-      } else {
+      } else if (act && act.type === "obsControl") {
+        var oCard = document.getElementById("card-" + id);
+        var oBdg = document.getElementById("bbadge-" + id);
+        var oActive = false, oTxt = item.subtitle || "OBS";
+        if (act.obsCommand === "toggleStream") { oActive = !!liveState.obsStreaming; oTxt = oActive ? ("LIVE " + (liveState.obsStreamTimecode || "")) : "STREAM"; }
+        else if (act.obsCommand === "toggleRecord") { oActive = !!liveState.obsRecording; oTxt = oActive ? ("REC " + (liveState.obsRecordTimecode || "")) : "REC"; }
+        else if (act.obsCommand === "toggleVirtualCam") { oActive = !!liveState.obsVirtualCam; oTxt = oActive ? "CAM ON" : "CAM OFF"; }
+        else if (act.obsCommand === "switchScene" && act.obsSceneName) { oActive = (liveState.obsCurrentScene === act.obsSceneName); oTxt = oActive ? "● EN AIRE" : "ESCENA"; }
+        if (oBdg) oBdg.textContent = oTxt;
+        if (oCard) {
+          var obBase = oCard.className.replace(" obs-rec-card", "").replace(" toggle-on-card", "");
+          oCard.className = oActive ? (obBase + (act.obsCommand === "switchScene" ? " toggle-on-card" : " obs-rec-card")) : obBase;
+        }
+      } else if (act && act.type === "homeAssistant" && act.haEntityId) {
+        var haEnts = liveState.haEntities || [];
+        var foundEnt = null;
+        for (var hi = 0; hi < haEnts.length; hi++) {
+          if (haEnts[hi].entityId === act.haEntityId) { foundEnt = haEnts[hi]; break; }
+        }
+        if (foundEnt) {
+          if (bBadgeEl) bBadgeEl.textContent = foundEnt.isOn ? (typeof foundEnt.brightnessPct === "number" ? (foundEnt.brightnessPct + "%") : "ON") : "OFF";
+          if (bCardEl) {
+            var hc = bCardEl.className.replace(" ha-lit-card", "");
+            bCardEl.className = foundEnt.isOn ? (hc + " ha-lit-card") : hc;
+          }
+        }
+      } else if (act) {
         var isToggle = false, isOn = false, onTxt = "ACTIVO", offTxt = "APAGADO";
         if (act.isToggleButton) {
           isToggle = true; isOn = !!act.toggleStateOn;
@@ -4665,6 +5153,186 @@ function updateLiveWidgetsInPlace() {
         spBox.setAttribute("data-init", "1");
         renderSpotlightList(id);
       }
+
+    } else if (w.type === "obsStudio") {
+      var obsConn = !!liveState.obsConnected;
+      setText("w-obs-hdr-" + id, obsConn ? ("OBS · " + (liveState.obsCurrentScene || "ESTUDIO")) : "OBS STUDIO (:4455)");
+      var obsLiveEl = document.getElementById("w-obs-live-" + id);
+      if (obsLiveEl) {
+        if (liveState.obsStreaming) { obsLiveEl.textContent = "● LIVE " + (liveState.obsStreamTimecode || ""); obsLiveEl.style.color = "#FF3B1F"; }
+        else if (liveState.obsRecording) { obsLiveEl.textContent = "● REC " + (liveState.obsRecordTimecode || ""); obsLiveEl.style.color = "#FF3B1F"; }
+        else { obsLiveEl.textContent = obsConn ? "EN LÍNEA" : "DESCONECTADO"; obsLiveEl.style.color = obsConn ? "#3DDC84" : "#8C8A84"; }
+      }
+      var obsBody = document.getElementById("w-obs-body-" + id);
+      if (obsBody) {
+        if (!obsConn) {
+          obsBody.innerHTML = '<div style="margin:auto 0; text-align:center; padding:8px;">'
+            + '<div style="font-size:11px; opacity:0.78; margin-bottom:10px;">'
+            + (liveState.obsInstalled === false ? 'OBS Studio no está instalado en /Applications.' : (liveState.obsAuthFailed ? 'OBS pide contraseña WebSocket. Pulsa abajo para vincularlo automáticamente:' : 'Abre OBS Studio o activa su servidor WebSocket (:4455) en 1 clic:'))
+            + '</div>'
+            + '<span class="mini-btn" onclick="sendOBSOp(\'openOBS\',\'\',0,true)" style="margin-right:6px;">ABRIR OBS</span>'
+            + '<span class="mini-btn" onclick="sendOBSOp(\'autoEnableWS\',\'\',0,true)" style="background:#3DDC84; color:#0A0A0A; border-color:#3DDC84;">&#9889; ACTIVAR WEBSOCKET</span>'
+            + '</div>';
+        } else {
+          var scenes = liveState.obsScenes || [];
+          var sources = liveState.obsSources || [];
+          var prevUrl = liveState.obsPreviewDataURL || "";
+          var obsSig = (liveState.obsCurrentScene || "") + "|" + (!!liveState.obsStreaming) + "|" + (!!liveState.obsRecording) + "|" + (!!liveState.obsVirtualCam) + "|" + scenes.join(",") + "|" + sources.length + "|" + (prevUrl.length);
+          if (obsBody.getAttribute("data-sig") !== obsSig) {
+            obsBody.setAttribute("data-sig", obsSig);
+            var oh = "";
+            if (prevUrl.length > 30) {
+              oh += '<div style="position:relative; height:84px; border-radius:10px; overflow:hidden; margin-bottom:6px; background:#050505; border:1px solid rgba(255,255,255,0.14);">'
+                  + '  <img id="w-obs-prev-' + id + '" src="' + prevUrl + '" style="width:100%; height:100%; object-fit:cover; display:block;" alt="">'
+                  + '  <span style="position:absolute; left:6px; bottom:5px; padding:2px 6px; border-radius:6px; background:rgba(0,0,0,0.68); color:#fff; font-size:8.5px; font-family:var(--f-mono);">VISTA PREVIA · ' + escapeHTML(liveState.obsCurrentScene || "PROGRAMA") + '</span>'
+                  + '</div>';
+            }
+            oh += '<div style="display:-webkit-flex; display:flex; gap:4px; margin-bottom:6px;">'
+                + '  <span class="mini-btn" onclick="sendOBSOp(\'toggleStream\',\'\',0,true)" style="flex:1; text-align:center;' + (liveState.obsStreaming ? ' background:#FF3B1F; color:#fff; border-color:#FF3B1F;' : '') + '">' + (liveState.obsStreaming ? '&#9632; FIN LIVE' : '&#9679; DIRECTO') + '</span>'
+                + '  <span class="mini-btn" onclick="sendOBSOp(\'toggleRecord\',\'\',0,true)" style="flex:1; text-align:center;' + (liveState.obsRecording ? ' background:#FF3B1F; color:#fff; border-color:#FF3B1F;' : '') + '">' + (liveState.obsRecording ? '&#9632; FIN REC' : '&#9210; GRABAR') + '</span>'
+                + '  <span class="mini-btn" onclick="sendOBSOp(\'saveReplay\',\'\',0,true)" style="flex:0.8; text-align:center;">REPLAY</span>'
+                + '  <span class="mini-btn" onclick="sendOBSOp(\'toggleVirtualCam\',\'\',0,true)" style="flex:0.8; text-align:center;' + (liveState.obsVirtualCam ? ' border-color:#3DDC84; color:#3DDC84;' : '') + '">VCAM</span>'
+                + '</div>';
+            if (scenes.length > 0) {
+              oh += '<div style="display:-webkit-flex; display:flex; -webkit-flex-wrap:wrap; flex-wrap:wrap; gap:4px; margin-bottom:6px;">';
+              for (var sci = 0; sci < scenes.length; sci++) {
+                var scName = scenes[sci];
+                var isCurSc = (scName === liveState.obsCurrentScene);
+                oh += '<span class="mini-btn" onclick="sendOBSOp(\'setScene\',\'' + escapeAttr(scName) + '\',0,true)" style="' + (isCurSc ? 'background:#0A84FF; color:#fff; border-color:#0A84FF;' : '') + '">' + escapeHTML(scName) + '</span>';
+              }
+              oh += '</div>';
+            }
+            for (var sri = 0; sri < Math.min(sources.length, 6); sri++) {
+              var srcItem = sources[sri];
+              oh += '<div class="qb-row" style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; -webkit-align-items:center; align-items:center; padding:5px 8px;" onclick="sendOBSOp(\'setSourceEnabled\',\'\',' + srcItem.itemId + ',' + (srcItem.enabled ? 'false' : 'true') + ')">'
+                  + '  <span style="font-size:10.5px; font-weight:600;">' + escapeHTML(srcItem.name) + '</span>'
+                  + '  <span style="font-size:9.5px; color:' + (srcItem.enabled ? '#3DDC84' : '#8C8A84') + ';">' + (srcItem.enabled ? '&#128065; VISIBLE' : 'OCULTA') + '</span>'
+                  + '</div>';
+            }
+            obsBody.innerHTML = oh;
+          } else if (prevUrl.length > 30) {
+            var pImg = document.getElementById("w-obs-prev-" + id);
+            if (pImg && pImg.src !== prevUrl) pImg.src = prevUrl;
+          }
+        }
+      }
+
+    } else if (w.type === "homeAssistant") {
+      var haOn = !!liveState.haOnline;
+      var ents = liveState.haEntities || [];
+      setText("w-ha-stat-" + id, haOn ? (ents.length + " DISPOSITIVOS") : "CONFIGURAR EN STUDIO");
+      var haBox = document.getElementById("w-ha-list-" + id);
+      if (haBox) {
+        if (!haOn) {
+          haBox.innerHTML = '<div style="margin:auto 0; text-align:center; padding:10px; font-size:11px; opacity:0.75;">Introduce la URL de tu <b>Home Assistant</b> (ej. <i>http://homeassistant.local:8123</i>) y tu Token en <b>Tacto Studio &rarr; 04 · PRO Y SEGURIDAD</b> para controlar luces, brillo y enchufes desde aquí.</div>';
+        } else {
+          var hh = "";
+          for (var hei = 0; hei < Math.min(ents.length, 10); hei++) {
+            var e = ents[hei];
+            var briTxt = (typeof e.brightnessPct === "number" && e.isOn) ? (" · " + e.brightnessPct + "%") : "";
+            hh += '<div class="qb-row" style="padding:6px 9px;">'
+                + '  <div class="qb-top" onclick="sendHAOp(\'' + escapeAttr(e.entityId) + '\', \'toggle\', null)" style="cursor:pointer;">'
+                + '    <span class="qb-name">' + (e.domain === "light" ? "&#128161; " : (e.domain === "scene" ? "&#10024; " : "&#128268; ")) + escapeHTML(e.name) + briTxt + '</span>'
+                + '    <span class="mini-btn" style="padding:2px 8px;' + (e.isOn ? ' background:#FFB000; color:#0A0A0A; border-color:#FFB000;' : '') + '">' + (e.isOn ? 'ON' : 'OFF') + '</span>'
+                + '  </div>';
+            if (e.domain === "light" && e.isOn) {
+              var curBri = (typeof e.brightnessPct === "number") ? e.brightnessPct : 100;
+              hh += '<div style="display:-webkit-flex; display:flex; gap:4px; margin-top:5px;">';
+              var steps = [25, 50, 75, 100];
+              for (var bi = 0; bi < steps.length; bi++) {
+                var stVal = steps[bi];
+                hh += '<span class="mini-btn" onclick="sendHAOp(\'' + escapeAttr(e.entityId) + '\', \'turnOn\', ' + stVal + ')" style="flex:1; text-align:center; padding:2px 0; font-size:8.5px;' + (Math.abs(curBri - stVal) <= 13 ? ' border-color:#FFB000; color:#FFB000;' : '') + '">' + stVal + '%</span>';
+              }
+              hh += '</div>';
+            }
+            hh += '</div>';
+          }
+          haBox.innerHTML = hh || '<div style="font-size:11px; opacity:0.65; margin:auto 0; text-align:center;">Conectado a Home Assistant · Sin entidades visibles.</div>';
+        }
+      }
+
+    } else if (w.type === "calendarAgenda") {
+      var calBox = document.getElementById("w-cal-list-" + id);
+      if (calBox) {
+        if (liveState.calendarAuthState !== "authorized") {
+          calBox.innerHTML = '<div style="margin:auto 0; text-align:center; padding:10px;">'
+            + '<div style="font-size:11px; opacity:0.78; margin-bottom:10px;">Concede permiso a Calendario en macOS para ver tus próximas citas y entrar a reuniones con un toque.</div>'
+            + '<span class="mini-btn" onclick="sendAgendaOp(\'requestCalPerm\',\'\',\'\')" style="background:#0A84FF; color:#fff; border-color:#0A84FF; padding:7px 12px;">CONECTAR CALENDARIO</span>'
+            + '</div>';
+        } else {
+          var cevs = liveState.calendarEvents || [];
+          if (cevs.length === 0) {
+            calBox.innerHTML = '<div style="margin:auto 0; text-align:center; font-size:11.5px; opacity:0.68;">Agenda despejada · Sin citas en las próximas 72 horas.</div>';
+          } else {
+            var ch2 = "";
+            for (var ci2 = 0; ci2 < cevs.length; ci2++) {
+              var ev = cevs[ci2];
+              ch2 += '<div class="qb-row" style="border-left:3px solid ' + escapeAttr(ev.colorHex || "#0A84FF") + ';">'
+                   + '  <div class="qb-top"><span class="qb-name">' + escapeHTML(ev.title) + '</span><span style="font-size:9.5px; color:#0A84FF;">' + escapeHTML(ev.relativeLabel) + '</span></div>'
+                   + '  <div style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; -webkit-align-items:center; align-items:center; margin-top:3px;">'
+                   + '    <span style="font-size:10px; opacity:0.72;">' + escapeHTML(ev.timeLabel) + '</span>'
+                   + (ev.meetingURL ? ('<span class="mini-btn" style="padding:2px 8px; background:#0A84FF; color:#fff; border-color:#0A84FF;" onclick="sendAgendaOp(\'openMeetingURL\',\'\',\'' + escapeAttr(ev.meetingURL) + '\')">ENTRAR &#8599;</span>') : '')
+                   + '  </div>'
+                   + '</div>';
+            }
+            calBox.innerHTML = ch2;
+          }
+        }
+      }
+
+    } else if (w.type === "macReminders") {
+      var remBox = document.getElementById("w-rem-list-" + id);
+      var rItems = liveState.reminderItems || [];
+      setText("w-rem-cnt-" + id, liveState.remindersAuthState === "authorized" ? (rItems.length + " PEND.") : "PERMISOS");
+      if (remBox) {
+        if (liveState.remindersAuthState !== "authorized") {
+          remBox.innerHTML = '<div style="margin:auto 0; text-align:center; padding:10px;">'
+            + '<div style="font-size:11px; opacity:0.78; margin-bottom:10px;">Concede permiso a Recordatorios en macOS para marcar tareas y añadir nuevas desde tu tablet.</div>'
+            + '<span class="mini-btn" onclick="sendAgendaOp(\'requestRemPerm\',\'\',\'\')" style="background:#3DDC84; color:#0A0A0A; border-color:#3DDC84; padding:7px 12px;">CONECTAR RECORDATORIOS</span>'
+            + '</div>';
+        } else if (rItems.length === 0) {
+          remBox.innerHTML = '<div style="margin:auto 0; text-align:center; font-size:11.5px; opacity:0.68;">&#10003; Todo al día · Escribe arriba para añadir un recordatorio rápido.</div>';
+        } else {
+          var rh = "";
+          for (var ri = 0; ri < rItems.length; ri++) {
+            var rm = rItems[ri];
+            rh += '<div class="qb-row" onclick="sendAgendaOp(\'completeReminder\',\'' + escapeAttr(rm.id) + '\',\'\')" style="cursor:pointer; display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; -webkit-justify-content:space-between; justify-content:space-between;">'
+                + '  <span style="font-size:11.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">&#9711; ' + escapeHTML(rm.title) + '</span>'
+                + '  <span style="font-size:9px; opacity:0.65; margin-left:6px; white-space:nowrap;">' + escapeHTML(rm.dueLabel || rm.listName) + '</span>'
+                + '</div>';
+          }
+          remBox.innerHTML = rh;
+        }
+      }
+
+    } else if (w.type === "audioMixer") {
+      var mOutVol = liveState.outputMuted ? 0 : ((typeof liveState.outputVolume === "number") ? liveState.outputVolume : 50);
+      var mSpVol = (typeof liveState.spotifyVolume === "number") ? liveState.spotifyVolume : 80;
+      var mMuVol = (typeof liveState.musicVolume === "number") ? liveState.musicVolume : 80;
+      setText("w-mix-macv-" + id, mOutVol + "%");
+      setText("w-mix-spv-" + id, mSpVol + "%");
+      setText("w-mix-muv-" + id, mMuVol + "%");
+      setSegmentsLit("w-mix-macs-" + id, 14, Math.round((mOutVol / 100) * 14));
+      setSegmentsLit("w-mix-sps-" + id, 14, Math.round((mSpVol / 100) * 14));
+      setSegmentsLit("w-mix-mus-" + id, 14, Math.round((mMuVol / 100) * 14));
+
+      var devWrap = document.getElementById("w-mix-devs-" + id);
+      if (devWrap) {
+        var devs = liveState.audioDevices || [];
+        var curDev = liveState.currentAudioDevice || "";
+        var devSig = curDev + "|" + devs.join(",");
+        if (devWrap.getAttribute("data-sig") !== devSig) {
+          devWrap.setAttribute("data-sig", devSig);
+          var dvh = "";
+          for (var dvi = 0; dvi < Math.min(devs.length, 4); dvi++) {
+            var dn = devs[dvi];
+            var isCurD = (dn === curDev);
+            var isAir = (dn.toLowerCase().indexOf("airpods") !== -1 || dn.toLowerCase().indexOf("headphone") !== -1);
+            dvh += '<span class="mini-btn" onclick="selectAudioDeviceDirect(\'' + escapeAttr(dn) + '\')" style="font-size:9px; padding:3px 8px;' + (isCurD ? ' background:#0A84FF; color:#fff; border-color:#0A84FF;' : '') + '">' + (isAir ? '&#127911; ' : '&#128266; ') + escapeHTML(dn.substring(0, 16)) + '</span>';
+          }
+          devWrap.innerHTML = dvh;
+        }
+      }
     }
   }
 }
@@ -4777,6 +5445,86 @@ function cycleYTSpeed(id) {
   ytSpeedCycle = next;
   sendMediaHub(id, "ytSpeed", next);
   updateLiveWidgetsInPlace();
+}
+
+function sendOBSOp(op, scene, itemId, enabled) {
+  playClickBeep(600);
+  sendCommand({ kind: "obsOp", op: op, scene: scene || "", itemId: itemId || 0, enabled: !!enabled });
+}
+
+function sendHAOp(entityId, op, brightnessPct) {
+  playClickBeep(620);
+  var payload = { kind: "haOp", entityId: entityId, op: op };
+  if (typeof brightnessPct === "number") payload.brightnessPct = brightnessPct;
+  sendCommand(payload);
+}
+
+function sendAgendaOp(op, remId, urlStr) {
+  playClickBeep(620);
+  sendCommand({ kind: "agendaOp", op: op, id: remId || "", url: urlStr || "" });
+}
+
+function submitQuickReminder(widgetId) {
+  var inp = document.getElementById("w-rem-inp-" + widgetId);
+  if (!inp) return;
+  var title = (inp.value || "").replace(/^\s+|\s+$/g, "");
+  if (!title) return;
+  playClickBeep(700);
+  inp.value = "";
+  sendCommand({ kind: "agendaOp", op: "addReminder", title: title });
+}
+
+function selectAudioDeviceDirect(devName) {
+  playClickBeep(650);
+  liveState.currentAudioDevice = devName;
+  updateLiveWidgetsInPlace();
+  sendCommand({ kind: "switchAudio", device: devName });
+}
+
+function openQuickNoteModal(target) {
+  playClickBeep(640);
+  setQuickNoteTarget(target || (liveState.obsidianInstalled ? "obsidian" : "appleNotes"));
+  var m = document.getElementById("note-modal");
+  var inp = document.getElementById("note-input");
+  if (m) { m.style.display = "-webkit-flex"; m.style.display = "flex"; }
+  if (inp) setTimeout(function() { inp.focus(); }, 60);
+}
+
+function closeQuickNoteModal() {
+  var m = document.getElementById("note-modal");
+  if (m) m.style.display = "none";
+}
+
+function setQuickNoteTarget(tgt) {
+  activeQuickNoteTarget = (tgt === "obsidian") ? "obsidian" : "appleNotes";
+  var btnA = document.getElementById("note-tgt-apple");
+  var btnO = document.getElementById("note-tgt-obs");
+  var ttl = document.getElementById("note-modal-title");
+  if (btnA) {
+    btnA.style.background = (activeQuickNoteTarget === "appleNotes") ? "#FFB000" : "";
+    btnA.style.color = (activeQuickNoteTarget === "appleNotes") ? "#0A0A0A" : "";
+    btnA.style.borderColor = (activeQuickNoteTarget === "appleNotes") ? "#FFB000" : "";
+  }
+  if (btnO) {
+    btnO.style.background = (activeQuickNoteTarget === "obsidian") ? "#A78BFA" : "";
+    btnO.style.color = (activeQuickNoteTarget === "obsidian") ? "#0A0A0A" : "";
+    btnO.style.borderColor = (activeQuickNoteTarget === "obsidian") ? "#A78BFA" : "";
+  }
+  if (ttl) {
+    ttl.textContent = (activeQuickNoteTarget === "obsidian") ? "NOTA / DICTADO → OBSIDIAN" : "NOTA / DICTADO → NOTAS DE APPLE";
+  }
+}
+
+function submitQuickNoteModal() {
+  var inp = document.getElementById("note-input");
+  if (!inp) return;
+  var txt = (inp.value || "").replace(/^\s+|\s+$/g, "");
+  if (!txt) return;
+  playClickBeep(740);
+  sendCommand({ kind: "quickNote", target: activeQuickNoteTarget, text: txt });
+  inp.value = "";
+  closeQuickNoteModal();
+  showToastBanner(activeQuickNoteTarget === "obsidian" ? "📝 Guardado en Obsidian" : "📝 Guardado en Notas de Apple");
 }
 
 initToken();

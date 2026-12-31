@@ -375,11 +375,26 @@ public final class PadWebServer {
               "display": "standalone",
               "orientation": "any",
               "background_color": "#0A0A0A",
-              "theme_color": "#0A0A0A",
-              "start_url": "/"
+              "theme_color": "#0A80FF",
+              "start_url": "/",
+              "icons": [
+                { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+              ]
             }
             """
             sendHTTPResponse(connection: connection, status: "200 OK", contentType: "application/manifest+json", body: Data(manifest.utf8))
+
+        case ("GET", "/apple-touch-icon.png"), ("GET", "/icon-512.png"), ("GET", "/favicon.png"):
+            let candidates: [URL?] = [
+                Bundle.main.url(forResource: "tacto-icon", withExtension: "png"),
+                URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Assets/tacto-icon.png")
+            ]
+            if let validURL = candidates.compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+               let pngData = try? Data(contentsOf: validURL) {
+                sendHTTPResponse(connection: connection, status: "200 OK", contentType: "image/png", body: pngData)
+            } else {
+                sendHTTPResponse(connection: connection, status: "404 Not Found", contentType: "text/plain", body: Data())
+            }
 
         case ("POST", "/api/pair"):
             let ua = headers["user-agent"] ?? "Tablet"
@@ -727,6 +742,7 @@ public final class PadWebServer {
         switch kind {
         case "button":
             if let idStr = json["itemId"] as? String, let uuid = UUID(uuidString: idStr) {
+                let isLongPress = (json["longPress"] as? Bool) ?? false
                 var matchedAction: PadAction? = nil
                 var matchedLabel = ""
                 var cfgSnapshot = AppConfig()
@@ -736,14 +752,21 @@ public final class PadWebServer {
                     let store = AppStateStore.shared
                     for pIdx in store.config.pages.indices {
                         if let iIdx = store.config.pages[pIdx].items.firstIndex(where: { $0.id == uuid }) {
-                            var act = store.config.pages[pIdx].items[iIdx].action
-                            matchedLabel = store.config.pages[pIdx].items[iIdx].label
-                            if var a = act, a.isToggleButton {
-                                a.toggleStateOn.toggle()
-                                store.config.pages[pIdx].items[iIdx].action = a
-                                act = a
+                            let item = store.config.pages[pIdx].items[iIdx]
+                            if isLongPress, let holdAct = item.holdAction {
+                                matchedAction = holdAct
+                                let hLbl = item.effectiveHoldLabel
+                                matchedLabel = hLbl.isEmpty ? "\(item.label) (Mantener)" : hLbl
+                            } else {
+                                var act = item.action
+                                matchedLabel = item.label
+                                if var a = act, a.isToggleButton {
+                                    a.toggleStateOn.toggle()
+                                    store.config.pages[pIdx].items[iIdx].action = a
+                                    act = a
+                                }
+                                matchedAction = act
                             }
-                            matchedAction = act
                             break
                         }
                     }
@@ -751,7 +774,7 @@ public final class PadWebServer {
                 }
 
                 if let act = matchedAction {
-                    if act.isToggleButton && !act.toggleStateOn {
+                    if !isLongPress && act.isToggleButton && !act.toggleStateOn {
                         if !act.offShortcutName.isEmpty {
                             var offAct = PadAction(type: .runShortcut)
                             offAct.shortcutName = act.offShortcutName
@@ -768,11 +791,30 @@ public final class PadWebServer {
                         effectiveAction = act
                     }
                     if let runAct = effectiveAction {
+                        let prevToastId = AppStateStore.shared.liveState.latestToastId
                         let res = MacSystemEngine.shared.execute(action: runAct, config: cfgSnapshot)
                         logMsg = "\(matchedLabel): \(res)"
+                        // Show minimalist Apple OSD HUD for discrete actions if execute() didn't already show an emitToast HUD
+                        if runAct.type != .switchAudioOutput && runAct.type != .runShortcut && AppStateStore.shared.liveState.latestToastId == prevToastId {
+                            MacFloatingHUD.shared.show(
+                                icon: isLongPress ? "⏱️" : "⚡",
+                                title: matchedLabel,
+                                subtitle: isLongPress ? "Pulsación larga · \(res)" : res
+                            )
+                        }
                     }
                 }
             }
+
+        case "appVolume":
+            let app = (json["app"] as? String) ?? "spotify"
+            let pct = (json["value"] as? NSNumber)?.intValue ?? 80
+            logMsg = MacSystemEngine.shared.setAppIndependentVolume(app: app, percent: pct)
+
+        case "quickNote":
+            let txt = (json["text"] as? String) ?? ""
+            let target = (json["target"] as? String) ?? "appleNotes"
+            logMsg = MacSystemEngine.shared.saveQuickNoteFromPad(text: txt, target: target)
 
         case "seekTrack":
             if let frac = (json["fraction"] as? NSNumber)?.doubleValue {
@@ -957,6 +999,67 @@ public final class PadWebServer {
             if let path = json["path"] as? String, !path.isEmpty {
                 let inPC = (json["photocraft"] as? Bool) ?? false
                 logMsg = MacSystemEngine.shared.openRemoteFileOnMac(path: path, inPhotoCraft: inPC)
+            }
+
+        case "obsOp":
+            let op = (json["op"] as? String) ?? ""
+            let scene = (json["scene"] as? String) ?? ""
+            let itemId = (json["itemId"] as? NSNumber)?.intValue ?? 0
+            let enabled = (json["enabled"] as? Bool) ?? true
+            let sourceName = (json["sourceName"] as? String) ?? ""
+            var cfg = AppConfig()
+            DispatchQueue.main.sync { cfg = AppStateStore.shared.config }
+            logMsg = OBSWebSocketEngine.shared.executeWidgetOp(
+                op: op,
+                scene: scene,
+                itemId: itemId,
+                enabled: enabled,
+                sourceName: sourceName,
+                config: cfg
+            )
+
+        case "haOp":
+            let entityId = (json["entityId"] as? String) ?? ""
+            let op = (json["op"] as? String) ?? "toggle"
+            let bri = (json["brightnessPct"] as? NSNumber)?.intValue
+            var cfg = AppConfig()
+            DispatchQueue.main.sync { cfg = AppStateStore.shared.config }
+            logMsg = HomeAssistantEngine.shared.executeEntityService(
+                entityId: entityId,
+                op: op,
+                brightnessPct: bri,
+                config: cfg
+            )
+
+        case "agendaOp":
+            let op = (json["op"] as? String) ?? ""
+            switch op {
+            case "requestCalPerm":
+                MacAgendaEngine.shared.requestCalendarPermissionExplicitly()
+                logMsg = "Calendario: solicitando permiso en macOS"
+            case "requestRemPerm":
+                MacAgendaEngine.shared.requestRemindersPermissionExplicitly()
+                logMsg = "Recordatorios: solicitando permiso en macOS"
+            case "completeReminder":
+                let remId = (json["id"] as? String) ?? ""
+                logMsg = MacAgendaEngine.shared.completeReminder(id: remId)
+            case "addReminder":
+                let title = (json["title"] as? String) ?? ""
+                logMsg = MacAgendaEngine.shared.addQuickReminder(title: title)
+            case "openCalendarApp":
+                MacSystemEngine.shared.launchOrFocusApplication(pathOrName: "/System/Applications/Calendar.app")
+                logMsg = "Abierto Calendario"
+            case "openRemindersApp":
+                MacSystemEngine.shared.launchOrFocusApplication(pathOrName: "/System/Applications/Reminders.app")
+                logMsg = "Abierto Recordatorios"
+            case "openMeetingURL":
+                let urlStr = (json["url"] as? String) ?? ""
+                if !urlStr.isEmpty {
+                    MacSystemEngine.shared.openURLOrPath(urlStr)
+                    logMsg = "Abriendo enlace de reunión"
+                }
+            default:
+                break
             }
 
         default:

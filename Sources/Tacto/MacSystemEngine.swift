@@ -34,8 +34,11 @@ public final class MacSystemEngine {
 
     private var cachedNowPlaying: (title: String, artist: String, app: String, artwork: String, playing: Bool, pos: Double, dur: Double) = ("Listo para reproducir", "", "", "", false, 0, 0)
     private var cachedSpotifyMeta: (running: Bool, playing: Bool, shuffle: Bool, repeating: Bool, vol: Int) = (false, false, false, false, 80)
+    private var cachedMusicMeta: (running: Bool, vol: Int) = (false, 80)
     private var cachedYouTubeMeta: (active: Bool, title: String, browser: String) = (false, "", "")
     private var lastNowPlayingCheck: TimeInterval = 0
+    private var lastTrashPoll: TimeInterval = 0
+    private var cachedTrash: (count: Int, label: String) = (0, "Vacía")
 
     private var approvedSpotlightPaths = Set<String>()
     private let spotlightPathsLock = NSLock()
@@ -169,6 +172,12 @@ public final class MacSystemEngine {
             executeMediaCommand(action.mediaCommand)
             return "Media: \(action.mediaCommand.displayName)"
 
+        case .obsControl:
+            return OBSWebSocketEngine.shared.executeAction(action: action, config: config)
+
+        case .homeAssistant:
+            return HomeAssistantEngine.shared.executeButtonAction(action: action, config: config)
+
         case .windowSnap:
             let msg = snapFrontmostWindow(action.windowSnapCommand)
             return "Ventana: \(msg)"
@@ -184,8 +193,20 @@ public final class MacSystemEngine {
             return "App: \(action.appName.isEmpty ? action.appPath : action.appName)"
 
         case .runShortcut:
-            runMacShortcut(named: action.shortcutName)
-            return "Shortcut: \(action.shortcutName)"
+            runMacShortcut(named: action.shortcutName, input: action.shortcutInput)
+            return "Atajo Siri: \(action.shortcutName)"
+
+        case .quickNote:
+            let prefilled = action.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !prefilled.isEmpty {
+                return saveQuickNoteFromPad(text: prefilled, target: action.noteTarget)
+            }
+            if action.noteTarget == "obsidian" && FileManager.default.fileExists(atPath: "/Applications/Obsidian.app") {
+                launchOrFocusApplication(pathOrName: "/Applications/Obsidian.app")
+                return "Abierto Obsidian"
+            }
+            launchOrFocusApplication(pathOrName: "/System/Applications/Notes.app")
+            return "Abierto Notas de Apple"
 
         case .switchAudioOutput:
             let switched = switchAudioOutputDevice(preferredName: action.audioDeviceName)
@@ -968,7 +989,96 @@ public final class MacSystemEngine {
             UInt32(MemoryLayout<AudioDeviceID>.size),
             &newID
         )
+        let icon = target.name.localizedCaseInsensitiveContains("airpods") || target.name.localizedCaseInsensitiveContains("beats") || target.name.localizedCaseInsensitiveContains("headphone") ? "🎧" : "🔊"
+        MacFloatingHUD.shared.show(icon: icon, title: target.name, subtitle: "Salida de audio del Mac")
         return target.name
+    }
+
+    @discardableResult
+    public func setAppIndependentVolume(app: String, percent: Int) -> String {
+        let clamped = max(0, min(100, percent))
+        if app.lowercased() == "music" {
+            cachedMusicMeta = (true, clamped)
+            runAppleScriptAsync("if application \"Music\" is running then tell application \"Music\" to set sound volume to \(clamped)")
+            return "Volumen Música: \(clamped)%"
+        } else {
+            cachedSpotifyMeta.vol = clamped
+            runAppleScriptAsync("if application \"Spotify\" is running then tell application \"Spotify\" to set sound volume to \(clamped)")
+            return "Volumen Spotify: \(clamped)%"
+        }
+    }
+
+    public func saveQuickNoteFromPad(text: String, target: String) -> String {
+        recordPadInteraction()
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return "Nota vacía" }
+
+        let df = DateFormatter()
+        df.dateFormat = "dd/MM/yyyy HH:mm"
+        let stamp = df.string(from: Date())
+
+        let useObsidian = (target == "obsidian") || (target == "auto" && FileManager.default.fileExists(atPath: "/Applications/Obsidian.app"))
+        if useObsidian {
+            let vaultDir = discoverObsidianVaultDirectory()
+            try? FileManager.default.createDirectory(at: vaultDir, withIntermediateDirectories: true)
+            let noteFile = vaultDir.appendingPathComponent("Notas Rápidas Tacto.md")
+            let entry = "- **\(stamp)** — \(clean)\n"
+            if FileManager.default.fileExists(atPath: noteFile.path),
+               let handle = try? FileHandle(forWritingTo: noteFile) {
+                handle.seekToEndOfFile()
+                handle.write(Data(entry.utf8))
+                try? handle.close()
+            } else {
+                let initial = "# Notas Rápidas desde Tacto\n\n\(entry)"
+                try? Data(initial.utf8).write(to: noteFile, options: .atomic)
+            }
+            emitToast("📝 Nota guardada en Obsidian (\(vaultDir.lastPathComponent))")
+            return "Guardado en Obsidian: \(noteFile.lastPathComponent)"
+        }
+
+        // Default: Native Apple Notes (Notes.app)
+        let escapedHTML = clean
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\n", with: "<br>")
+        let firstLine = String(clean.components(separatedBy: .newlines).first?.prefix(48) ?? "Nota Tacto")
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+        let htmlBody = "<div><h1>\(firstLine)</h1></div><div><small>\(stamp) · Tacto</small></div><div><br></div><div>\(escapedHTML)</div>"
+        let appleScriptEscaped = htmlBody
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let script = """
+        tell application "Notes"
+            try
+                make new note at default folder of default account with properties {body:"\(appleScriptEscaped)"}
+            on error
+                make new note with properties {body:"\(appleScriptEscaped)"}
+            end try
+        end tell
+        """
+        runAppleScriptAsync(script)
+        emitToast("📝 Nota guardada en Notas de Apple")
+        return "Guardado en Notas de Apple"
+    }
+
+    private func discoverObsidianVaultDirectory() -> URL {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let obsJson = home.appendingPathComponent("Library/Application Support/obsidian/obsidian.json")
+        if let data = try? Data(contentsOf: obsJson),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let vaults = json["vaults"] as? [String: [String: Any]] {
+            // Prefer open vault first, then any existing vault path
+            let sorted = vaults.values.sorted { (($0["open"] as? Bool) ?? false) && !(($1["open"] as? Bool) ?? false) }
+            for v in sorted {
+                if let p = v["path"] as? String, FileManager.default.fileExists(atPath: p) {
+                    return URL(fileURLWithPath: p, isDirectory: true)
+                }
+            }
+        }
+        return home.appendingPathComponent("Documents/Obsidian Tacto", isDirectory: true)
     }
 
     // MARK: - Apps, Shortcuts, URLs & System Actions
@@ -1084,9 +1194,28 @@ public final class MacSystemEngine {
             .filter { !$0.isEmpty }
     }
 
-    public func runMacShortcut(named name: String) {
-        guard !name.isEmpty else { return }
-        runProcessAsync("/usr/bin/shortcuts", ["run", name])
+    public func runMacShortcut(named name: String, input: String = "") {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        emitToast("⚡ Atajo Siri: \(trimmed)")
+        let cleanInput = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleanInput.isEmpty {
+            runProcessAsync("/usr/bin/shortcuts", ["run", trimmed])
+        } else {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+                proc.arguments = ["run", trimmed]
+                let inPipe = Pipe()
+                proc.standardInput = inPipe
+                proc.standardOutput = Pipe()
+                proc.standardError = Pipe()
+                if (try? proc.run()) != nil {
+                    inPipe.fileHandleForWriting.write(Data(cleanInput.utf8))
+                    try? inPipe.fileHandleForWriting.close()
+                }
+            }
+        }
     }
 
     public func executeSystemCommand(_ cmd: SystemCommand) {
@@ -1150,9 +1279,98 @@ public final class MacSystemEngine {
             desktopIconsState.toggle()
             let val = desktopIconsState ? "true" : "false"
             runCustomScript(kind: "shell", source: "defaults write com.apple.finder CreateDesktop -bool \(val) && killall Finder")
+            emitToast(desktopIconsState ? "🖥️ Iconos del escritorio visibles" : "🖥️ Iconos del escritorio ocultos")
+        case .singleAppFocusMode:
+            _ = activateSingleAppFocusMode()
+        case .ejectAllExternalDisks:
+            _ = ejectAllExternalDisks()
         case .emptyTrash:
             runAppleScriptAsync("tell application \"Finder\" to empty trash")
+            lastTrashPoll = 0
+            cachedTrash = (0, "Vacía")
+            emitToast("🗑️ Vaciando Papelera de macOS")
         }
+    }
+
+    public func activateSingleAppFocusMode() -> String {
+        let myBundle = Bundle.main.bundleIdentifier
+        let front = NSWorkspace.shared.frontmostApplication
+        let keepPID = (front?.bundleIdentifier == myBundle) ? nil : front?.processIdentifier
+        let frontName = front?.localizedName ?? "App activa"
+        var hiddenCount = 0
+        for app in NSWorkspace.shared.runningApplications {
+            guard app.activationPolicy == .regular else { continue }
+            if app.bundleIdentifier == myBundle { continue }
+            if let kp = keepPID, app.processIdentifier == kp { continue }
+            if !app.isHidden {
+                app.hide()
+                hiddenCount += 1
+            }
+        }
+        emitToast("🎯 Modo Concentración: \(frontName) (\(hiddenCount) apps ocultas)")
+        return "Concentración en \(frontName)"
+    }
+
+    public func ejectAllExternalDisks() -> String {
+        let disks = readMountedDisksThrottled(force: true).filter { $0.ejectable && $0.path.hasPrefix("/Volumes/") }
+        guard !disks.isEmpty else {
+            emitToast("⏏ No hay discos externos montados")
+            return "Sin discos externos"
+        }
+        var okCount = 0
+        var failCount = 0
+        for d in disks {
+            do {
+                try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: d.path))
+                okCount += 1
+            } catch {
+                failCount += 1
+            }
+        }
+        _ = readMountedDisksThrottled(force: true)
+        if failCount == 0 {
+            emitToast("⏏ \(okCount) disco(s) externo(s) expulsado(s) con seguridad")
+            return "Expulsados \(okCount) discos"
+        } else {
+            emitToast("⚠️ \(okCount) expulsado(s), \(failCount) en uso")
+            return "Expulsados \(okCount), en uso \(failCount)"
+        }
+    }
+
+    private func readTrashSnapshotThrottled() -> (count: Int, label: String) {
+        let now = Date().timeIntervalSince1970
+        guard now - lastTrashPoll >= 6.0 else { return cachedTrash }
+        lastTrashPoll = now
+
+        let trashURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true)
+        guard let items = try? FileManager.default.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: [.fileSizeKey, .totalFileAllocatedSizeKey], options: [.skipsHiddenFiles]) else {
+            cachedTrash = (0, "Vacía")
+            return cachedTrash
+        }
+        let visible = items.filter { $0.lastPathComponent != ".DS_Store" }
+        if visible.isEmpty {
+            cachedTrash = (0, "Vacía")
+            return cachedTrash
+        }
+        var totalBytes: Int64 = 0
+        for url in visible.prefix(60) {
+            if let vals = try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey]) {
+                totalBytes += Int64(vals.totalFileAllocatedSize ?? vals.fileSize ?? 0)
+            }
+        }
+        let sizeStr: String
+        if totalBytes >= 1_073_741_824 {
+            sizeStr = String(format: "%.1f GB", Double(totalBytes) / 1_073_741_824.0)
+        } else if totalBytes >= 1_048_576 {
+            sizeStr = String(format: "%.0f MB", Double(totalBytes) / 1_048_576.0)
+        } else if totalBytes > 0 {
+            sizeStr = String(format: "%.0f KB", max(1.0, Double(totalBytes) / 1024.0))
+        } else {
+            sizeStr = "\(visible.count) ítem(s)"
+        }
+        let lbl = totalBytes > 0 ? "\(visible.count) · \(sizeStr)" : "\(visible.count) ítem(s)"
+        cachedTrash = (visible.count, lbl)
+        return cachedTrash
     }
 
     public var isMacKeptAwake: Bool {
@@ -1299,6 +1517,8 @@ public final class MacSystemEngine {
         state.spotifyShuffle = cachedSpotifyMeta.shuffle
         state.spotifyRepeat = cachedSpotifyMeta.repeating
         state.spotifyVolume = cachedSpotifyMeta.vol
+        state.musicRunning = cachedMusicMeta.running
+        state.musicVolume = cachedMusicMeta.vol
         state.youtubeActive = cachedYouTubeMeta.active
         state.youtubeTitle = cachedYouTubeMeta.title
         state.youtubeBrowser = cachedYouTubeMeta.browser
@@ -1378,6 +1598,42 @@ public final class MacSystemEngine {
         state.mountedDisks = readMountedDisksThrottled()
         state.latestToastId = latestToast.id
         state.latestToastMessage = latestToast.message
+
+        state.appVersion = GitHubUpdater.shared.currentVersion
+
+        let obsSnap = OBSWebSocketEngine.shared.pollAndCollectSnapshot(config: config)
+        state.obsInstalled = obsSnap.installed
+        state.obsConnected = obsSnap.connected
+        state.obsAuthFailed = obsSnap.authFailed
+        state.obsStreaming = obsSnap.streaming
+        state.obsStreamTimecode = obsSnap.streamTime
+        state.obsRecording = obsSnap.recording
+        state.obsRecordPaused = obsSnap.recordPaused
+        state.obsRecordTimecode = obsSnap.recordTime
+        state.obsVirtualCam = obsSnap.virtualCam
+        state.obsCurrentScene = obsSnap.currentScene
+        state.obsPreviewDataURL = obsSnap.previewDataURL
+        state.obsScenes = obsSnap.scenes
+        state.obsSources = obsSnap.sources
+
+        let haSnap = HomeAssistantEngine.shared.pollAndCollectSnapshot(config: config)
+        state.haConfigured = haSnap.configured
+        state.haOnline = haSnap.online
+        state.haEntities = haSnap.entities
+
+        let visibleItems = config.pages.filter { !$0.effectiveIsHidden }.flatMap { $0.items }
+        let hasCal = visibleItems.contains(where: { $0.widget?.type == .calendarAgenda })
+        let hasRem = visibleItems.contains(where: { $0.widget?.type == .macReminders })
+        let agendaSnap = MacAgendaEngine.shared.collectSnapshot(hasCalendarWidget: hasCal, hasRemindersWidget: hasRem)
+        state.calendarAuthState = agendaSnap.calAuth
+        state.calendarEvents = agendaSnap.events
+        state.remindersAuthState = agendaSnap.remAuth
+        state.reminderItems = agendaSnap.reminders
+
+        let trashSnap = readTrashSnapshotThrottled()
+        state.trashItemCount = trashSnap.count
+        state.trashSizeLabel = trashSnap.label
+        state.obsidianInstalled = FileManager.default.fileExists(atPath: "/Applications/Obsidian.app")
 
         state.serverTimestamp = Date().timeIntervalSince1970
         return state
@@ -1646,6 +1902,13 @@ public final class MacSystemEngine {
                 }
             }
             self.cachedYouTubeMeta = (ytActive, ytTitle, ytBrowser)
+
+            if runningBundles.contains("com.apple.Music") {
+                let volOut = self.runProcessCapture("/usr/bin/osascript", ["-e", "tell application \"Music\" to return sound volume"]).trimmingCharacters(in: .whitespacesAndNewlines)
+                self.cachedMusicMeta = (true, Int(volOut) ?? self.cachedMusicMeta.vol)
+            } else {
+                self.cachedMusicMeta = (false, 80)
+            }
 
             // Priority: Actively playing Spotify -> Open YouTube Video -> Paused Spotify -> Apple Music
             if spFound && spPlaying {
@@ -3133,6 +3396,14 @@ public final class MacSystemEngine {
         latestToast = (UUID().uuidString, message)
         DispatchQueue.main.async {
             AppStateStore.shared.lastActionLog = message
+        }
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let firstScalar = trimmed.unicodeScalars.first, !firstScalar.isASCII {
+            let firstChar = String(trimmed.prefix(1))
+            let rest = String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
+            MacFloatingHUD.shared.show(icon: firstChar, title: rest.isEmpty ? trimmed : rest, subtitle: "Tacto")
+        } else {
+            MacFloatingHUD.shared.show(icon: "🎛️", title: trimmed, subtitle: "Tacto")
         }
     }
 

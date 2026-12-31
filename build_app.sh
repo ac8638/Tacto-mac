@@ -14,6 +14,7 @@ swiftc -O -parse-as-library \
     -framework Network \
     -framework CoreGraphics \
     -framework ScreenCaptureKit \
+    -framework EventKit \
     -framework CoreAudio \
     -framework AudioToolbox \
     -framework AVFoundation \
@@ -35,6 +36,9 @@ chmod +x "$APP_DIR/Contents/MacOS/Tacto"
 
 if [ -f "Assets/AppIcon.icns" ]; then
     cp "Assets/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+fi
+if [ -f "Assets/tacto-icon.png" ]; then
+    cp "Assets/tacto-icon.png" "$APP_DIR/Contents/Resources/tacto-icon.png"
 fi
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
@@ -59,19 +63,27 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.0</string>
+    <string>1.2.0</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>3</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Tacto sirve tu panel de control táctil en tu red Wi-Fi local para tus iPads y tablets.</string>
+    <string>Tacto sirve tu panel de control táctil en tu red Wi-Fi local para tus tablets y móviles.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Tacto controla reproducción multimedia (Spotify, Music) y acciones del sistema en tu Mac.</string>
+    <string>Tacto controla reproducción multimedia (Spotify, YouTube, Music) y acciones del sistema en tu Mac.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Tacto utiliza el nivel de entrada únicamente cuando añades el widget Medidor de Nivel (VU) en vivo.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Tacto muestra tus próximos eventos y enlaces de reunión cuando añades el widget de Calendario en tu panel.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Tacto muestra tus próximos eventos cuando añades el widget de Calendario.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Tacto muestra y permite completar o crear recordatorios desde tu panel cuando añades el widget de Recordatorios.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>Tacto muestra tus recordatorios cuando añades el widget de Recordatorios.</string>
 </dict>
 </plist>
 PLIST

@@ -283,6 +283,8 @@ public enum LibrariesAndDefaults {
         )
 
         let spotifyYTPage = spotifyYouTubeLibrary.buildPage(nil)
+        let agendaPage = agendaRemindersSiriLibrary.buildPage(nil)
+        var obsPage = obsStudioLibrary.buildPage(nil)
         let monitorPage = liveMonitorLibrary.buildPage(nil)
         var qbitPage = qbittorrentLibrary.buildPage(nil)
         var plexPage = plexCinemaLibrary.buildPage(nil)
@@ -291,11 +293,14 @@ public enum LibrariesAndDefaults {
         let dialClipPage = dialAndClipboardLibrary.buildPage(nil)
         let winPage = windowManagerLibrary.buildPage(nil)
 
-        // If a friend's Mac doesn't have qBittorrent or Plex installed, keep those pages hidden by default (1-click to enable anytime!)
+        let hasOBS = FileManager.default.fileExists(atPath: "/Applications/OBS.app")
+        // If a friend's Mac doesn't have OBS, qBittorrent or Plex installed, keep those pages hidden by default (1-click 👁️ to enable anytime!)
+        if !hasOBS { obsPage.effectiveIsHidden = true }
         if !hasQBit { qbitPage.effectiveIsHidden = true }
         if !hasPlex { plexPage.effectiveIsHidden = true }
 
-        var starterPages: [PadPage] = [homePage, spotifyYTPage, monitorPage]
+        config.schemaVersion = 9
+        var starterPages: [PadPage] = [homePage, spotifyYTPage, agendaPage, monitorPage, obsPage]
         starterPages.append(qbitPage)
         starterPages.append(plexPage)
         starterPages.append(disksDropPage)
@@ -312,6 +317,9 @@ public enum LibrariesAndDefaults {
     // MARK: - All 27 Ready-Made Pro Shortcut Libraries
 
     public static let allLibraries: [ShortcutLibraryTemplate] = [
+        obsStudioLibrary,
+        homeAssistantLibrary,
+        agendaRemindersSiriLibrary,
         spotifyYouTubeLibrary,
         disksAndDropLibrary,
         liveMonitorLibrary,
@@ -339,8 +347,204 @@ public enum LibrariesAndDefaults {
         abletonLiveLibrary,
         figmaLibrary,
         browserNotionLibrary,
-        numpadProLibrary
+        numpadProLibrary,
+        macDesktopProLibrary
     ]
+
+    public static func obsButton(
+        col: Int, row: Int,
+        label: String, subtitle: String = "OBS",
+        icon: String, color: String = "",
+        cmd: OBSCommand,
+        sceneName: String = "",
+        sourceName: String = "",
+        liveBadge: LiveKeyBadgeMode = .auto
+    ) -> PadItem {
+        var act = PadAction(type: .obsControl)
+        act.obsCommand = cmd
+        act.obsSceneName = sceneName
+        act.obsSourceName = sourceName
+        var item = PadItem(
+            col: col, row: row, colSpan: 1, rowSpan: 1,
+            kind: .button, label: label, subtitle: subtitle,
+            icon: icon, colorOverride: color, action: act
+        )
+        if liveBadge != .auto { item.liveBadgeMode = liveBadge }
+        return item
+    }
+
+    public static func haButton(
+        col: Int, row: Int,
+        label: String, subtitle: String = "CASA",
+        icon: String, color: String = "#FFB000",
+        entityId: String,
+        op: HomeAssistantOperation = .toggle
+    ) -> PadItem {
+        var act = PadAction(type: .homeAssistant)
+        act.haEntityId = entityId
+        act.haOperation = op
+        return PadItem(
+            col: col, row: row, colSpan: 1, rowSpan: 1,
+            kind: .button, label: label, subtitle: subtitle,
+            icon: icon, colorOverride: color, action: act
+        )
+    }
+
+    public static let obsStudioLibrary = ShortcutLibraryTemplate(
+        id: "obs_studio_live",
+        name: "OBS Studio (Stream & Escenas)",
+        category: "Streaming & Video",
+        icon: "🎥",
+        appPath: "/Applications/OBS.app",
+        description: "Auto-Perfil OBS WebSocket v5 (:4455): cambio de escenas, mostrar/ocultar fuentes, Directo, Grabación con cronómetro en vivo, Replay Buffer y CPU",
+        buildPage: { parentId in
+            var cpuItem: PadItem = {
+                var act = PadAction(type: .launchApp)
+                act.appName = "Activity Monitor"
+                act.appPath = "/System/Applications/Utilities/Activity Monitor.app"
+                var it = PadItem(col: 4, row: 2, kind: .button, label: "CPU · RAM", subtitle: "EN VIVO", icon: "svg:cpu", colorOverride: "#2EE6D6", action: act)
+                it.liveBadgeMode = .cpuRam
+                return it
+            }()
+
+            var items: [PadItem] = [
+                widgetItem(col: 0, row: 0, colSpan: 3, rowSpan: 3, type: .obsStudio),
+
+                obsButton(col: 3, row: 0, label: "Directo", subtitle: "STREAM", icon: "svg:wifi", color: "#FF3B1F", cmd: .toggleStream, liveBadge: .obsRecStream),
+                obsButton(col: 4, row: 0, label: "Grabar", subtitle: "REC", icon: "svg:record", color: "#FF3B1F", cmd: .toggleRecord, liveBadge: .obsRecStream),
+
+                obsButton(col: 3, row: 1, label: "Replay", subtitle: "CLIP", icon: "svg:save", color: "#FFB000", cmd: .saveReplayBuffer),
+                obsButton(col: 4, row: 1, label: "Cam Virtual", subtitle: "OBS CAM", icon: "svg:video", color: "#B388FF", cmd: .toggleVirtualCam),
+
+                mediaButton(col: 3, row: 2, label: "Micro", subtitle: "MUTE", icon: "svg:mic", color: "#FF3B1F", cmd: .muteMic),
+                cpuItem
+            ]
+            if parentId != nil {
+                items[4] = backButton(col: 3, row: 2)
+            }
+            var page = PadPage(
+                name: "OBS Studio",
+                icon: "🎥",
+                parentId: parentId,
+                columns: 5,
+                rows: 3,
+                autoSwitchAppPath: parentId == nil ? "/Applications/OBS.app" : nil,
+                items: items
+            )
+            page.crossPlatformAppSlug = "obs"
+            return page
+        }
+    )
+
+    public static let homeAssistantLibrary = ShortcutLibraryTemplate(
+        id: "home_assistant_domotica",
+        name: "Home Assistant (Luces y Enchufes)",
+        category: "Smart Home & IoT",
+        icon: "💡",
+        appPath: "",
+        description: "Panel de domótica conectado a Home Assistant: luces con regulador de brillo, enchufes inteligentes y escenas de habitación con estado real",
+        buildPage: { parentId in
+            var items: [PadItem] = [
+                widgetItem(col: 0, row: 0, colSpan: 3, rowSpan: 3, type: .homeAssistant),
+
+                haButton(col: 3, row: 0, label: "Luz Estudio", subtitle: "TOGGLE", icon: "svg:sun-up", color: "#FFB000", entityId: "light.estudio"),
+                haButton(col: 4, row: 0, label: "Luz Salón", subtitle: "TOGGLE", icon: "svg:sun-up", color: "#FFB000", entityId: "light.salon"),
+
+                haButton(col: 3, row: 1, label: "Enchufe Setup", subtitle: "SWITCH", icon: "svg:power", color: "#3DDC84", entityId: "switch.enchufe_setup"),
+                haButton(col: 4, row: 1, label: "Modo Cine", subtitle: "ESCENA", icon: "svg:film", color: "#B388FF", entityId: "scene.modo_cine", op: .activateScene),
+
+                widgetItem(col: 3, row: 2, colSpan: 2, rowSpan: 1, type: .weather)
+            ]
+            if parentId != nil {
+                items.append(backButton(col: 4, row: 2))
+            }
+            return PadPage(
+                name: "Domótica",
+                icon: "💡",
+                parentId: parentId,
+                columns: 5,
+                rows: 3,
+                items: items
+            )
+        }
+    )
+
+    public static let agendaRemindersSiriLibrary = ShortcutLibraryTemplate(
+        id: "agenda_reminders_siri",
+        name: "Calendario, Recordatorios y Siri",
+        category: "Productivity",
+        icon: "📅",
+        appPath: "/System/Applications/Calendar.app",
+        description: "Tus próximos eventos de Calendario (con botón directo a Zoom/Meet/Teams), checklist interactivo de Recordatorios de macOS, Atajos de Siri y CPU/RAM en vivo",
+        buildPage: { parentId in
+            var siriBtn: PadItem = {
+                let firstShortcut = MacSystemEngine.shared.listMacShortcuts().first ?? ""
+                var act = PadAction(type: .runShortcut)
+                act.shortcutName = firstShortcut
+                var holdAct = PadAction(type: .launchApp)
+                holdAct.appName = "Shortcuts"
+                holdAct.appPath = "/System/Applications/Shortcuts.app"
+                var item = PadItem(
+                    col: 4, row: 0, kind: .button,
+                    label: firstShortcut.isEmpty ? "Atajo Siri" : String(firstShortcut.prefix(12)),
+                    subtitle: "ATAJOS",
+                    icon: "svg:sparkles",
+                    colorOverride: "#B388FF",
+                    action: act
+                )
+                item.holdAction = holdAct
+                item.holdLabel = "Abrir Shortcuts"
+                return item
+            }()
+
+            var cpuKey: PadItem = {
+                var act = PadAction(type: .launchApp)
+                act.appName = "Activity Monitor"
+                act.appPath = "/System/Applications/Utilities/Activity Monitor.app"
+                var it = PadItem(col: 4, row: 1, kind: .button, label: "CPU · RAM", subtitle: "MONITOR", icon: "svg:cpu", colorOverride: "#2EE6D6", action: act)
+                it.liveBadgeMode = .cpuRam
+                return it
+            }()
+
+            var openShortcutsApp: PadItem = {
+                let hasObsidian = FileManager.default.fileExists(atPath: "/Applications/Obsidian.app")
+                var noteAct = PadAction(type: .quickNote)
+                noteAct.noteTarget = hasObsidian ? "obsidian" : "appleNotes"
+                var holdNote = PadAction(type: .quickNote)
+                holdNote.noteTarget = hasObsidian ? "appleNotes" : "obsidian"
+                var item = PadItem(
+                    col: 4, row: 2, kind: .button,
+                    label: "Nota / Voz",
+                    subtitle: hasObsidian ? "OBSIDIAN" : "NOTAS MAC",
+                    icon: "svg:pen",
+                    colorOverride: "#0A84FF",
+                    action: noteAct
+                )
+                item.holdAction = holdNote
+                item.holdLabel = hasObsidian ? "Notas de Apple" : "Obsidian"
+                return item
+            }()
+
+            var items: [PadItem] = [
+                widgetItem(col: 0, row: 0, colSpan: 2, rowSpan: 3, type: .calendarAgenda),
+                widgetItem(col: 2, row: 0, colSpan: 2, rowSpan: 3, type: .macReminders),
+                siriBtn,
+                cpuKey,
+                openShortcutsApp
+            ]
+            if parentId != nil {
+                items[4] = backButton(col: 4, row: 2)
+            }
+            return PadPage(
+                name: "Agenda y Siri",
+                icon: "📅",
+                parentId: parentId,
+                columns: 5,
+                rows: 3,
+                items: items
+            )
+        }
+    )
 
     public static let spotifyYouTubeLibrary = ShortcutLibraryTemplate(
         id: "spotify_youtube_studio",
@@ -1156,6 +1360,78 @@ public enum LibrariesAndDefaults {
                 shortcutButton(col: 4, row: 3, label: "Backspace", subtitle: "⌫", icon: "⌫", key: "delete")
             ]
             return PadPage(name: "Numpad Board", icon: "🔢", parentId: parentId, columns: 5, rows: 4, items: items)
+        }
+    )
+
+    public static let macDesktopProLibrary = ShortcutLibraryTemplate(
+        id: "mac_desktop_pro",
+        name: "Centro Pro macOS (AirPods, Notas & Escritorio)",
+        category: "macOS Pro",
+        icon: "🎧",
+        description: "Selector rápido de AirPods/Audio + Volumen por App (Spotify/Música), Nota o Dictado a Notas de Apple u Obsidian, Modo Concentración, Expulsar Discos y Papelera en vivo",
+        buildPage: { parentId in
+            var airpodsBtn: PadItem = {
+                var tap = PadAction(type: .switchAudioOutput)
+                tap.audioDeviceName = "AirPods"
+                var hold = PadAction(type: .switchAudioOutput)
+                hold.audioDeviceName = ""
+                var it = PadItem(col: 2, row: 0, kind: .button, label: "AirPods / Audio", subtitle: "SALIDA", icon: "svg:headphones", colorOverride: "#0A84FF", action: tap)
+                it.liveBadgeMode = .audioDevice
+                it.holdAction = hold
+                it.holdLabel = "Siguiente salida"
+                return it
+            }()
+
+            var noteAppleBtn: PadItem = {
+                var act = PadAction(type: .quickNote)
+                act.noteTarget = "appleNotes"
+                return PadItem(col: 3, row: 0, kind: .button, label: "Nota Rápida", subtitle: "APPLE NOTES", icon: "svg:book", colorOverride: "#FFB000", action: act)
+            }()
+
+            var noteObsidianBtn: PadItem = {
+                var act = PadAction(type: .quickNote)
+                act.noteTarget = "obsidian"
+                return PadItem(col: 4, row: 0, kind: .button, label: "Dictar Idea", subtitle: "OBSIDIAN", icon: "svg:pen", colorOverride: "#A855F7", action: act)
+            }()
+
+            var trashBtn: PadItem = {
+                var tap = PadAction(type: .openURL)
+                tap.urlOrPath = "~/.Trash"
+                var hold = PadAction(type: .systemAction)
+                hold.systemCommand = .emptyTrash
+                var it = PadItem(col: 4, row: 1, kind: .button, label: "Papelera", subtitle: "MANTENER=VACIAR", icon: "svg:trash", colorOverride: "#FF4D2A", action: tap)
+                it.liveBadgeMode = .trashState
+                it.holdAction = hold
+                it.holdLabel = "Vaciar Papelera"
+                return it
+            }()
+
+            var cpuBtn: PadItem = {
+                var act = PadAction(type: .launchApp)
+                act.appName = "Activity Monitor"
+                act.appPath = "/System/Applications/Utilities/Activity Monitor.app"
+                var it = PadItem(col: 4, row: 2, kind: .button, label: "CPU · RAM", subtitle: "EN VIVO", icon: "svg:cpu", colorOverride: "#2EE6D6", action: act)
+                it.liveBadgeMode = .cpuRam
+                return it
+            }()
+
+            var items: [PadItem] = [
+                widgetItem(col: 0, row: 0, colSpan: 2, rowSpan: 3, type: .audioMixer),
+                airpodsBtn,
+                noteAppleBtn,
+                noteObsidianBtn,
+
+                systemButton(col: 2, row: 1, label: "Concentrar", subtitle: "SOLO 1 APP", icon: "svg:eye", color: "#38BDF8", cmd: .singleAppFocusMode),
+                systemButton(col: 3, row: 1, label: "Expulsar Todo", subtitle: "DISCOS EXT.", icon: "svg:drive", color: "#3DDC84", cmd: .ejectAllExternalDisks),
+                trashBtn,
+
+                systemButton(col: 2, row: 2, label: "Despierto", subtitle: "CAFFEINATE", icon: "svg:coffee", color: "#F59E0B", cmd: .keepMacAwake),
+                parentId != nil
+                    ? backButton(col: 3, row: 2)
+                    : systemButton(col: 3, row: 2, label: "Captura", subtitle: "SELECCIÓN", icon: "svg:camera", cmd: .screenshotInteractive),
+                cpuBtn
+            ]
+            return PadPage(name: "Centro Mac", icon: "🎧", parentId: parentId, columns: 5, rows: 3, items: items)
         }
     )
 
