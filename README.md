@@ -28,20 +28,20 @@
   <img src="Assets/screenshots/tacto-studio-mac.png" width="100%" alt="Tacto Studio para macOS">
 </p>
 
-| **Nuevos Temas Curvos y Estilo Apple (13 Temas)** | **Calendario, Recordatorios, OBS en Vivo y AirPods** |
+| **Mosaico de 6 Estéticas Distintas (13 Temas Incluidos)** | **Agenda, Recordatorios, OBS & AirPods (Tema Cupertino Cristal)** |
 | :---: | :---: |
-| <img src="Assets/screenshots/temas-tacto-mosaico.png" width="100%" alt="Mosaico de Temas"> | <img src="Assets/screenshots/pad-agenda-obs-pro.png" width="100%" alt="Agenda OBS y Audio"> |
-| *Cupertino Cristal (Control Center), Cápsula Fluida (100 % circular/estadio), Aluminio Studio (claro) y 10 temas de estudio* | Citas de Calendario con acceso a videollamadas, Recordatorios interactivos, escenas/fuentes de OBS y mezclador por app |
+| <img src="Assets/screenshots/temas-tacto-mosaico.png" width="100%" alt="Mosaico de 6 Temas"> | <img src="Assets/screenshots/pad-agenda-obs-pro.png" width="100%" alt="Agenda OBS y Audio en Cupertino Cristal"> |
+| *Cupertino Cristal, Cápsula Fluida, Aluminio Studio, Neón K, Analógico 80 y Atelier* (más otros 7 temas y Tema Propio) | Cristal translúcido estilo Control Center de Apple con citas, checklist de Recordatorios, escenas OBS y mezclador |
 
-| **Panel Principal (Tema Obsidiana)** | **Consola dedicada Spotify & YouTube** |
+| **Panel Principal Curvo (Tema Cápsula Fluida)** | **Spotify & YouTube Studio (Tema Aluminio Studio · Claro)** |
 | :---: | :---: |
-| <img src="Assets/screenshots/pad-principal-obsidiana.png" width="100%" alt="Panel Principal"> | <img src="Assets/screenshots/pad-spotify-youtube.png" width="100%" alt="Spotify y YouTube Studio"> |
-| Reloj en vivo, clima geolocalizado, reproductor, micro con luz de estado y fader táctil deslizable | Control directo en segundo plano de Spotify (*Shuffle, Repeat, Vol*) y YouTube (*±10s, Subs, Teatro, Velocidad*) |
+| <img src="Assets/screenshots/pad-principal-obsidiana.png" width="100%" alt="Panel Principal en Cápsula Fluida"> | <img src="Assets/screenshots/pad-spotify-youtube.png" width="100%" alt="Spotify y YouTube en Aluminio Studio"> |
+| Diseño orgánico sin cuadrados: botones `1×1` 100 % circulares con aro de color, cápsulas estadio y fader redondeado | Estética Apple Claro blanco porcelana con control directo de Spotify (*Shuffle, Repeat, Vol*) y YouTube (*±10s, Subs, Velocidad*) |
 
-| **Centro Multimedia (qBittorrent · Plex · Discos)** | **Menú Rápido macOS y Modo Móvil Curvo** |
+| **Cine, qBittorrent, Plex & Discos (Tema Telemetría)** | **Menú macOS (Obsidiana) y Móvil Vertical (Tema Terracota)** |
 | :---: | :---: |
-| <img src="Assets/screenshots/pad-multimedia-plex-qbit.png" width="100%" alt="Multimedia y Discos"> | <img src="Assets/screenshots/tacto-menubar-mac.png" width="49%" alt="Menú macOS"> <img src="Assets/screenshots/movil-vertical-adaptativo.png" width="38%" alt="Modo Móvil Vertical"> |
-| Cola de descargas, sesiones activas de Plex, Modo Cine y espacio real de discos externos (`POSIX statfs`) | Vinculación por QR local o Tailscale (4G/5G), PIN rotatorio y vista vertical adaptativa en móvil |
+| <img src="Assets/screenshots/pad-multimedia-plex-qbit.png" width="100%" alt="Multimedia y Discos en Telemetría"> | <img src="Assets/screenshots/tacto-menubar-mac.png" width="49%" alt="Menú macOS"> <img src="Assets/screenshots/movil-vertical-adaptativo.png" width="38%" alt="Modo Móvil Vertical en Terracota"> |
+| Instrumentación táctica en grafito oliva y ámbar con cola de descargas, sesiones Plex y espacio real de discos (`statfs`) | Menú rápido en barra de macOS (QR Wi-Fi + Tailscale) y vista vertical en móvil con el tema cálido mate *Terracota* |
 
 > *Nota: Todas las imágenes anteriores muestran un entorno ficticio de demostración (`10.0.0.10:7341`, PIN `123456` e ISOs públicas).*
 
