@@ -357,6 +357,7 @@ public enum LiveKeyBadgeMode: String, Codable, CaseIterable, Identifiable {
     case obsRecStream = "obsRecStream"
     case audioDevice = "audioDevice"
     case trashState = "trashState"
+    case vpnTailscale = "vpnTailscale"
     case battery = "battery"
     case none = "none"
 
@@ -364,13 +365,14 @@ public enum LiveKeyBadgeMode: String, Codable, CaseIterable, Identifiable {
     public var displayName: String {
         switch self {
         case .auto: return "Automático (según acción del botón)"
-        case .cpu: return "📊 CPU % en Tiempo Real (con barra)"
+        case .cpu: return "📊 CPU % en Tiempo Real (alerta si >80%)"
         case .ram: return "🧠 RAM % en Tiempo Real (con barra)"
         case .cpuRam: return "⚡ CPU + RAM en Tiempo Real"
-        case .micState: return "🎙️ Estado Micro (Abierto / Silenciado)"
-        case .obsRecStream: return "🔴 Estado Grabación / Directo OBS"
+        case .micState: return "🎙️ Estado Micro (Rojo si Silenciado)"
+        case .obsRecStream: return "🔴 Estado Grabación / Directo OBS (Parpadeo)"
         case .audioDevice: return "🎧 Salida de Audio / AirPods Activa"
         case .trashState: return "🗑️ Estado y Tamaño de Papelera en Vivo"
+        case .vpnTailscale: return "🌐 Estado Red Remota / Tailscale VPN"
         case .battery: return "🔋 Batería del Mac en Vivo"
         case .none: return "Sin indicador dinámico"
         }
@@ -392,6 +394,7 @@ public enum ActionType: String, Codable, CaseIterable, Identifiable {
     case launchApp = "launchApp"
     case runShortcut = "runShortcut"
     case quickNote = "quickNote"
+    case midiMessage = "midiMessage"
     case switchAudioOutput = "switchAudioOutput"
     case systemAction = "systemAction"
     case openURL = "openURL"
@@ -416,6 +419,7 @@ public enum ActionType: String, Codable, CaseIterable, Identifiable {
         case .launchApp: return "Abrir / Enfocar Aplicación"
         case .runShortcut: return "Atajos de Siri / macOS (Shortcuts.app)"
         case .quickNote: return "Nota Rápida / Dictado (Notas de Apple u Obsidian)"
+        case .midiMessage: return "MIDI Virtual Nativo (Nota / Control CC)"
         case .switchAudioOutput: return "Cambiar Salida de Audio / AirPods"
         case .systemAction: return "Acción del Sistema (Captura, Reposo, Foco)"
         case .openURL: return "Abrir Web o Carpeta"
@@ -592,6 +596,10 @@ public struct PadAction: Codable, Equatable {
     private var _haBrightnessPct: Int? = nil
     private var _shortcutInput: String? = nil
     private var _noteTarget: String? = nil
+    private var _midiKind: String? = nil
+    private var _midiChannel: Int? = nil
+    private var _midiNumber: Int? = nil
+    private var _midiValue: Int? = nil
 
     public var obsCommand: OBSCommand {
         get { _obsCommand ?? .toggleStream }
@@ -625,6 +633,22 @@ public struct PadAction: Codable, Equatable {
         get { _noteTarget ?? "appleNotes" }
         set { _noteTarget = newValue }
     }
+    public var midiKind: String {
+        get { _midiKind ?? "cc" }
+        set { _midiKind = newValue }
+    }
+    public var midiChannel: Int {
+        get { max(1, min(16, _midiChannel ?? 1)) }
+        set { _midiChannel = max(1, min(16, newValue)) }
+    }
+    public var midiNumber: Int {
+        get { max(0, min(127, _midiNumber ?? 1)) }
+        set { _midiNumber = max(0, min(127, newValue)) }
+    }
+    public var midiValue: Int {
+        get { max(0, min(127, _midiValue ?? 127)) }
+        set { _midiValue = max(0, min(127, newValue)) }
+    }
 
     public init(type: ActionType = .keyboardShortcut) {
         self.type = type
@@ -648,6 +672,8 @@ public enum WidgetType: String, Codable, CaseIterable, Identifiable {
     case homeAssistant = "homeAssistant"
     case calendarAgenda = "calendarAgenda"
     case macReminders = "macReminders"
+    case runningApps = "runningApps"
+    case midiFaderBank = "midiFaderBank"
     case qbittorrent = "qbittorrent"
     case plexNowPlaying = "plexNowPlaying"
     case storageDisks = "storageDisks"
@@ -680,6 +706,8 @@ public enum WidgetType: String, Codable, CaseIterable, Identifiable {
         case .homeAssistant: return "Home Assistant (Luces, Enchufes y Escenas)"
         case .calendarAgenda: return "Calendario de macOS (Próximas Citas y Reuniones)"
         case .macReminders: return "Recordatorios de macOS (Checklist Interactivo)"
+        case .runningApps: return "Apps Abiertas en el Mac (Conmutador Dinámico)"
+        case .midiFaderBank: return "Mesa CoreMIDI Virtual (4 Faders CC + Pads)"
         case .qbittorrent: return "qBittorrent en Vivo (Torrents y Velocidad)"
         case .plexNowPlaying: return "Plex Server en Vivo (Sesiones y Streams)"
         case .storageDisks: return "Discos Duros y Espacio Libre"
@@ -712,6 +740,8 @@ public enum WidgetType: String, Codable, CaseIterable, Identifiable {
         case .homeAssistant: return (3, 2)
         case .calendarAgenda: return (2, 2)
         case .macReminders: return (2, 2)
+        case .runningApps: return (3, 2)
+        case .midiFaderBank: return (3, 2)
         case .qbittorrent: return (3, 3)
         case .plexNowPlaying: return (3, 2)
         case .storageDisks: return (3, 2)
@@ -1101,6 +1131,55 @@ public struct AppConfig: Codable, Equatable {
         set { showMacHUD = newValue }
     }
 
+    // v1.3.0 Dock Mode, Onboarding, Global Pinned Split-Deck Column & Adaptive Mirror Quality
+    public var dockVisibilityMode: String? = "whenStudioOpen" // "whenStudioOpen", "always", "menuBarOnly"
+    public var onboardingCompleted: Bool? = nil
+    public var pinnedGlobalColumnEnabled: Bool? = false
+    public var pinnedGlobalItems: [PadItem]? = nil
+    public var mirrorQualityMode: String? = "auto" // "auto", "hd", "mjpeg", "lowData"
+
+    public var effectiveDockMode: String {
+        get { dockVisibilityMode ?? "whenStudioOpen" }
+        set { dockVisibilityMode = newValue }
+    }
+    public var effectivePinnedColumnEnabled: Bool {
+        get { pinnedGlobalColumnEnabled ?? false }
+        set { pinnedGlobalColumnEnabled = newValue }
+    }
+    public var effectiveMirrorQualityMode: String {
+        get { mirrorQualityMode ?? "auto" }
+        set { mirrorQualityMode = newValue }
+    }
+    public var effectivePinnedItems: [PadItem] {
+        get {
+            if let items = pinnedGlobalItems, !items.isEmpty { return items }
+            return Self.defaultPinnedGlobalColumnItems()
+        }
+        set { pinnedGlobalItems = newValue }
+    }
+
+    public static func defaultPinnedGlobalColumnItems() -> [PadItem] {
+        var micAct = PadAction(type: .mediaControl)
+        micAct.mediaCommand = .muteMic
+        let mic = PadItem(col: 0, row: 0, kind: .button, label: "Micro", subtitle: "FIJO", icon: "svg:mic", colorOverride: "#FF3B1F", action: micAct)
+
+        var audAct = PadAction(type: .switchAudioOutput)
+        audAct.audioDeviceName = ""
+        var aud = PadItem(col: 0, row: 1, kind: .button, label: "Salida", subtitle: "AUDIO", icon: "svg:headphones", colorOverride: "#0A84FF", action: audAct)
+        aud.liveBadgeMode = .audioDevice
+
+        var playAct = PadAction(type: .mediaControl)
+        playAct.mediaCommand = .playPause
+        var holdSp = PadAction(type: .launchApp)
+        holdSp.appName = "Spotify"
+        holdSp.appPath = "/Applications/Spotify.app"
+        var play = PadItem(col: 0, row: 2, kind: .button, label: "Play/Pausa", subtitle: "MEDIA", icon: "svg:play", colorOverride: "#3DDC84", action: playAct)
+        play.holdAction = holdSp
+        play.holdLabel = "Abrir Spotify"
+
+        return [mic, aud, play]
+    }
+
     public var effectiveOBSEnabled: Bool {
         get {
             if let explicit = obsIntegrationEnabled { return explicit }
@@ -1346,8 +1425,10 @@ public struct LiveSystemState: Codable, Equatable {
     public var latestToastId: String = ""
     public var latestToastMessage: String = ""
 
-    // v1.2.0 OBS Studio, Home Assistant, Calendar & Reminders Telemetry + Visible App Version
-    public var appVersion: String = "1.2.0"
+    // v1.2.0 / v1.3.0 OBS Studio, Home Assistant, Calendar, Reminders, Running Apps & CoreMIDI Telemetry
+    public var appVersion: String = "1.3.0"
+    public var runningApps: [RunningMacAppItem] = []
+    public var midiReady: Bool = true
 
     public var obsInstalled: Bool = false
     public var obsConnected: Bool = false
@@ -1454,11 +1535,26 @@ public struct MacReminderItem: Codable, Equatable, Identifiable {
     }
 }
 
+public struct RunningMacAppItem: Codable, Equatable, Identifiable {
+    public var id: String { path.isEmpty ? name : path }
+    public var name: String
+    public var path: String
+    public var bundleId: String
+    public var isActive: Bool
+
+    public init(name: String, path: String, bundleId: String, isActive: Bool) {
+        self.name = name
+        self.path = path
+        self.bundleId = bundleId
+        self.isActive = isActive
+    }
+}
+
 public struct TactoPortableProfile: Codable {
     public var format: String = "tacto-portable-profile"
     public var formatVersion: Int = 1
     public var sourcePlatform: String = "macos"
-    public var appVersion: String = "1.2.0"
+    public var appVersion: String = "1.3.0"
     public var exportedAtISO: String
     public var kind: String // "workspace" or "singlePage"
     public var workspace: AppConfig?

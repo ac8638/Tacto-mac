@@ -37,8 +37,21 @@ public final class MacSystemEngine {
     private var cachedMusicMeta: (running: Bool, vol: Int) = (false, 80)
     private var cachedYouTubeMeta: (active: Bool, title: String, browser: String) = (false, "", "")
     private var lastNowPlayingCheck: TimeInterval = 0
+    private var lastYouTubeTabCheck: TimeInterval = 0
+    private var nowPlayingPollInFlight: Bool = false
     private var lastTrashPoll: TimeInterval = 0
     private var cachedTrash: (count: Int, label: String) = (0, "Vacía")
+
+    // High-efficiency caches to eliminate repeated CoreAudio, stat(), & disk reads in collectLiveState()
+    private var cachedAudioDevicesSnap: (devices: [(id: AudioDeviceID, name: String)], currentName: String, ts: TimeInterval) = ([], "Default Output", 0)
+    private var cachedQBitIniSnap: (url: String, username: String, webUIEnabled: Bool, ts: TimeInterval) = ("http://127.0.0.1:8080", "admin", false, 0)
+    private var cachedTailscaleSnap: (installed: Bool, ip: String, dns: String, ts: TimeInterval) = (false, "", "", 0)
+    private var cachedInstalledAppsSnap: (qbit: Bool, obsidian: Bool, ts: TimeInterval) = (false, false, 0)
+    private var cachedSlideshowPhotos: (folder: String, urls: [URL], ts: TimeInterval) = ("", [], 0)
+
+    // Pre-compiled in-process NSAppleScript cache (eliminates /usr/bin/osascript fork/exec overhead!)
+    private let appleScriptQueue = DispatchQueue(label: "app.tacto.applescript", qos: .utility)
+    private var compiledAppleScripts: [String: NSAppleScript] = [:]
 
     private var approvedSpotlightPaths = Set<String>()
     private let spotlightPathsLock = NSLock()
@@ -207,6 +220,9 @@ public final class MacSystemEngine {
             }
             launchOrFocusApplication(pathOrName: "/System/Applications/Notes.app")
             return "Abierto Notas de Apple"
+
+        case .midiMessage:
+            return MacMIDIEngine.shared.executeAction(action)
 
         case .switchAudioOutput:
             let switched = switchAudioOutputDevice(preferredName: action.audioDeviceName)
@@ -580,6 +596,7 @@ public final class MacSystemEngine {
             break
         }
 
+        lastYouTubeTabCheck = 0
         if !activeBrowser.isEmpty && !jsSnippet.isEmpty {
             let escapedJS = jsSnippet.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
             let appleScript: String
@@ -875,7 +892,7 @@ public final class MacSystemEngine {
                 mScope: kAudioDevicePropertyScopeInput,
                 mElement: kAudioObjectPropertyElementMain
             )
-            let _ = AudioObjectSetPropertyData(deviceID, &volAddr, 0, nil, volSize, &vol)
+            let setOk = (AudioObjectSetPropertyData(deviceID, &volAddr, 0, nil, volSize, &vol) == noErr)
 
             var muteVal: UInt32 = (clamped == 0) ? 1 : 0
             var muteAddr = AudioObjectPropertyAddress(
@@ -883,7 +900,10 @@ public final class MacSystemEngine {
                 mScope: kAudioDevicePropertyScopeInput,
                 mElement: kAudioObjectPropertyElementMain
             )
-            let _ = AudioObjectSetPropertyData(deviceID, &muteAddr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &muteVal)
+            let muteOk = (AudioObjectSetPropertyData(deviceID, &muteAddr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &muteVal) == noErr)
+            if setOk || muteOk {
+                return
+            }
         }
         runAppleScriptAsync("set volume input volume \(clamped)")
     }
@@ -942,7 +962,12 @@ public final class MacSystemEngine {
         return result
     }
 
-    public func currentOutputAudioDeviceName() -> String {
+    public func cachedOutputAudioSnapshot(force: Bool = false) -> (devices: [(id: AudioDeviceID, name: String)], currentName: String) {
+        let now = Date().timeIntervalSince1970
+        if !force && !cachedAudioDevicesSnap.devices.isEmpty && (now - cachedAudioDevicesSnap.ts < 8.0) {
+            return (cachedAudioDevicesSnap.devices, cachedAudioDevicesSnap.currentName)
+        }
+        let devs = listOutputAudioDevices()
         var deviceID = AudioDeviceID(0)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         var addr = AudioObjectPropertyAddress(
@@ -950,10 +975,16 @@ public final class MacSystemEngine {
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &deviceID) == noErr else {
-            return "System Output"
+        var curName = "System Output"
+        if AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &deviceID) == noErr {
+            curName = devs.first(where: { $0.id == deviceID })?.name ?? "System Output"
         }
-        return listOutputAudioDevices().first(where: { $0.id == deviceID })?.name ?? "System Output"
+        cachedAudioDevicesSnap = (devs, curName, now)
+        return (devs, curName)
+    }
+
+    public func currentOutputAudioDeviceName() -> String {
+        return cachedOutputAudioSnapshot().currentName
     }
 
     @discardableResult
@@ -989,6 +1020,7 @@ public final class MacSystemEngine {
             UInt32(MemoryLayout<AudioDeviceID>.size),
             &newID
         )
+        cachedAudioDevicesSnap.ts = 0
         let icon = target.name.localizedCaseInsensitiveContains("airpods") || target.name.localizedCaseInsensitiveContains("beats") || target.name.localizedCaseInsensitiveContains("headphone") ? "🎧" : "🔊"
         MacFloatingHUD.shared.show(icon: icon, title: target.name, subtitle: "Salida de audio del Mac")
         return target.name
@@ -1433,12 +1465,19 @@ public final class MacSystemEngine {
 
     public func listSlideshowPhotos(folderPath: String) -> [URL] {
         guard !folderPath.isEmpty else { return [] }
+        let now = Date().timeIntervalSince1970
+        if cachedSlideshowPhotos.folder == folderPath && (now - cachedSlideshowPhotos.ts < 30.0) {
+            return cachedSlideshowPhotos.urls
+        }
         let expanded = (folderPath as NSString).expandingTildeInPath
         guard let files = try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: expanded), includingPropertiesForKeys: nil) else {
+            cachedSlideshowPhotos = (folderPath, [], now)
             return []
         }
         let exts: Set<String> = ["jpg", "jpeg", "png", "webp", "heic", "gif"]
-        return files.filter { exts.contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let sorted = files.filter { exts.contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        cachedSlideshowPhotos = (folderPath, sorted, now)
+        return sorted
     }
 
     public func slideshowPhotoJPEGData(folderPath: String, index: Int) -> Data? {
@@ -1471,8 +1510,9 @@ public final class MacSystemEngine {
         let outAudio = getOutputVolumeState()
         state.outputVolume = outAudio.volume
         state.outputMuted = outAudio.muted
-        state.audioDevices = listOutputAudioDevices().map { $0.name }
-        state.currentAudioDevice = currentOutputAudioDeviceName()
+        let audioSnap = cachedOutputAudioSnapshot()
+        state.audioDevices = audioSnap.devices.map { $0.name }
+        state.currentAudioDevice = audioSnap.currentName
 
         let inAudio = getInputVolumeState()
         state.inputVolume = inAudio.volume
@@ -1557,8 +1597,16 @@ public final class MacSystemEngine {
         state.screenCaptureAuthorized = isVerified || !isBlocked
         state.accessibilityTrusted = isAccessibilityTrusted(prompt: false)
 
+        let nowCheck = Date().timeIntervalSince1970
+        if nowCheck - cachedInstalledAppsSnap.ts >= 30.0 {
+            cachedInstalledAppsSnap = (
+                FileManager.default.fileExists(atPath: "/Applications/qbittorrent.app"),
+                FileManager.default.fileExists(atPath: "/Applications/Obsidian.app"),
+                nowCheck
+            )
+        }
         let qbIni = discoverDefaultQBitSettings()
-        state.qbitInstalled = FileManager.default.fileExists(atPath: "/Applications/qbittorrent.app")
+        state.qbitInstalled = cachedInstalledAppsSnap.qbit
         state.qbitWebUIDisabledInIni = !qbIni.webUIEnabled
 
         if config.effectiveQBitEnabled {
@@ -1600,6 +1648,8 @@ public final class MacSystemEngine {
         state.latestToastMessage = latestToast.message
 
         state.appVersion = GitHubUpdater.shared.currentVersion
+        state.midiReady = MacMIDIEngine.shared.isReady
+        state.runningApps = readRunningRegularApps(frontBundleId: frontApp?.bundleIdentifier)
 
         let obsSnap = OBSWebSocketEngine.shared.pollAndCollectSnapshot(config: config)
         state.obsInstalled = obsSnap.installed
@@ -1633,7 +1683,7 @@ public final class MacSystemEngine {
         let trashSnap = readTrashSnapshotThrottled()
         state.trashItemCount = trashSnap.count
         state.trashSizeLabel = trashSnap.label
-        state.obsidianInstalled = FileManager.default.fileExists(atPath: "/Applications/Obsidian.app")
+        state.obsidianInstalled = cachedInstalledAppsSnap.obsidian
 
         state.serverTimestamp = Date().timeIntervalSince1970
         return state
@@ -1803,12 +1853,17 @@ public final class MacSystemEngine {
 
     private func readNowPlayingThrottled() -> (title: String, artist: String, app: String, artwork: String, playing: Bool, pos: Double, dur: Double) {
         let now = Date().timeIntervalSince1970
-        guard now - lastNowPlayingCheck > 1.8 else { return cachedNowPlaying }
+        guard !nowPlayingPollInFlight && (now - lastNowPlayingCheck > 2.2) else { return cachedNowPlaying }
         lastNowPlayingCheck = now
+        nowPlayingPollInFlight = true
 
-        DispatchQueue.global(qos: .utility).async {
-            let runningBundles = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleIdentifier })
-            let runningNames = Set(NSWorkspace.shared.runningApplications.compactMap { $0.localizedName })
+        appleScriptQueue.async { [weak self] in
+            guard let self = self else { return }
+            defer { self.nowPlayingPollInFlight = false }
+
+            let runningApps = NSWorkspace.shared.runningApplications
+            let runningBundles = Set(runningApps.compactMap { $0.bundleIdentifier })
+            let runningNames = Set(runningApps.compactMap { $0.localizedName })
 
             var spFound = false
             var spPlaying = false
@@ -1839,7 +1894,7 @@ public final class MacSystemEngine {
                     return "stopped||||||||||||" & shuf & "||" & rep & "||" & sVol
                 end tell
                 """
-                let out = self.runProcessCapture("/usr/bin/osascript", ["-e", spScript]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let out = self.evalCompiledAppleScriptOnQueue(key: "spotify_poll", source: spScript)
                 let parts = out.components(separatedBy: "||")
                 if parts.count >= 9 {
                     spPlaying = parts[0].lowercased() == "playing"
@@ -1860,51 +1915,52 @@ public final class MacSystemEngine {
                 self.cachedSpotifyMeta = (false, false, false, false, 80)
             }
 
-            // Detect open YouTube / YouTube Music tab across running browsers (works WITHOUT "Allow JS from Apple Events"!)
-            var ytActive = false
-            var ytTitle = ""
-            var ytBrowser = ""
-            let candidateBrowsers = ["Brave Browser", "Google Chrome", "Arc", "Safari", "Microsoft Edge", "Vivaldi"]
-            for bName in candidateBrowsers where runningNames.contains(bName) {
-                let bScript = """
-                tell application "\(bName)"
-                    repeat with w in windows
-                        repeat with t in tabs of w
-                            set u to URL of t
-                            if u contains "youtube.com/watch" or u contains "youtube.com/shorts" or u contains "music.youtube.com" or u contains "youtu.be/" then
-                                if bNameIsSafari then
-                                    return name of t
+            // Throttle browser-tab YouTube inspection to every 6.5s (and skip when Spotify is already actively playing!)
+            var ytActive = self.cachedYouTubeMeta.active
+            var ytTitle = self.cachedYouTubeMeta.title
+            var ytBrowser = self.cachedYouTubeMeta.browser
+            let nowYT = Date().timeIntervalSince1970
+            if !(spFound && spPlaying) && (nowYT - self.lastYouTubeTabCheck >= 6.5) {
+                self.lastYouTubeTabCheck = nowYT
+                ytActive = false
+                ytTitle = ""
+                ytBrowser = ""
+                let candidateBrowsers = ["Brave Browser", "Google Chrome", "Arc", "Safari", "Microsoft Edge", "Vivaldi"]
+                for bName in candidateBrowsers where runningNames.contains(bName) {
+                    let propExpr = (bName == "Safari") ? "name of t" : "title of t"
+                    let realScript = """
+                    tell application "\(bName)"
+                        repeat with w in windows
+                            repeat with t in tabs of w
+                                set u to URL of t
+                                if u contains "youtube.com/watch" or u contains "youtube.com/shorts" or u contains "music.youtube.com" or u contains "youtu.be/" then
+                                    return \(propExpr)
                                 end if
-                            end if
+                            end repeat
                         end repeat
-                    end repeat
-                end tell
-                """
-                let realScript: String
-                if bName == "Safari" {
-                    realScript = bScript.replacingOccurrences(of: "if bNameIsSafari then\n                                    return name of t\n                                end if", with: "return name of t")
-                } else {
-                    realScript = bScript.replacingOccurrences(of: "if bNameIsSafari then\n                                    return name of t\n                                end if", with: "return title of t")
-                }
-                let rawTitle = self.runProcessCapture("/usr/bin/osascript", ["-e", realScript]).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !rawTitle.isEmpty {
-                    var clean = rawTitle
-                        .replacingOccurrences(of: " - YouTube Music", with: "")
-                        .replacingOccurrences(of: " - YouTube", with: "")
-                    if clean.hasPrefix("("), let closeParen = clean.firstIndex(of: ")"),
-                       clean.distance(from: clean.startIndex, to: closeParen) <= 4 {
-                        clean = String(clean[clean.index(after: closeParen)...]).trimmingCharacters(in: .whitespaces)
+                    end tell
+                    return ""
+                    """
+                    let rawTitle = self.evalCompiledAppleScriptOnQueue(key: "yt_poll_\(bName)", source: realScript)
+                    if !rawTitle.isEmpty {
+                        var clean = rawTitle
+                            .replacingOccurrences(of: " - YouTube Music", with: "")
+                            .replacingOccurrences(of: " - YouTube", with: "")
+                        if clean.hasPrefix("("), let closeParen = clean.firstIndex(of: ")"),
+                           clean.distance(from: clean.startIndex, to: closeParen) <= 4 {
+                            clean = String(clean[clean.index(after: closeParen)...]).trimmingCharacters(in: .whitespaces)
+                        }
+                        ytActive = true
+                        ytTitle = clean.isEmpty ? "YouTube en reproducción" : clean
+                        ytBrowser = bName
+                        break
                     }
-                    ytActive = true
-                    ytTitle = clean.isEmpty ? "YouTube en reproducción" : clean
-                    ytBrowser = bName
-                    break
                 }
+                self.cachedYouTubeMeta = (ytActive, ytTitle, ytBrowser)
             }
-            self.cachedYouTubeMeta = (ytActive, ytTitle, ytBrowser)
 
             if runningBundles.contains("com.apple.Music") {
-                let volOut = self.runProcessCapture("/usr/bin/osascript", ["-e", "tell application \"Music\" to return sound volume"]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let volOut = self.evalCompiledAppleScriptOnQueue(key: "music_vol", source: "tell application \"Music\" to return sound volume as string")
                 self.cachedMusicMeta = (true, Int(volOut) ?? self.cachedMusicMeta.vol)
             } else {
                 self.cachedMusicMeta = (false, 80)
@@ -1940,7 +1996,7 @@ public final class MacSystemEngine {
                 end tell
                 return "NONE"
                 """
-                let out = self.runProcessCapture("/usr/bin/osascript", ["-e", mScript]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let out = self.evalCompiledAppleScriptOnQueue(key: "music_poll", source: mScript)
                 if out != "NONE" && out.contains("||") {
                     let parts = out.components(separatedBy: "||")
                     if parts.count >= 5 {
@@ -2295,6 +2351,9 @@ public final class MacSystemEngine {
         case "scroll":
             scrollMouse(dx: 0, dy: Int32((cw ? -38 : 38) * clampedSteps))
             return "Dial Scroll"
+        case "midi":
+            let nextCC = MacMIDIEngine.shared.stepDialCC(channel: 1, cc: 1, delta: (cw ? 3 : -3) * clampedSteps)
+            return "Dial MIDI CC1: \(nextCC)"
         default:
             let k = cw ? (rightKey.isEmpty ? "]" : rightKey) : (leftKey.isEmpty ? "[" : leftKey)
             let m = cw ? rightMods : leftMods
@@ -2302,6 +2361,68 @@ public final class MacSystemEngine {
                 sendKeyboardShortcut(key: k, modifiers: m)
             }
             return "Dial \(k.uppercased())"
+        }
+    }
+
+    // MARK: - Live Running macOS Applications Switcher (Focus on Tap / Hide or Quit on Hold)
+
+    public func readRunningRegularApps(frontBundleId: String? = nil) -> [RunningMacAppItem] {
+        let myBundle = Bundle.main.bundleIdentifier ?? "app.tacto.studio"
+        let apps = NSWorkspace.shared.runningApplications.filter { app in
+            guard app.activationPolicy == .regular && !app.isTerminated else { return false }
+            if app.bundleIdentifier == myBundle { return false }
+            return !(app.localizedName ?? "").isEmpty
+        }
+        var seen = Set<String>()
+        var items: [RunningMacAppItem] = []
+        for app in apps {
+            let name = app.localizedName ?? "App"
+            let path = app.bundleURL?.path ?? ""
+            let bid = app.bundleIdentifier ?? ""
+            let dedupKey = path.isEmpty ? name : path
+            guard !seen.contains(dedupKey) else { continue }
+            seen.insert(dedupKey)
+            let active = (!bid.isEmpty && bid == frontBundleId) || app.isActive
+            items.append(RunningMacAppItem(name: name, path: path, bundleId: bid, isActive: active))
+        }
+        // Keep Finder first if present, then active/alphabetical up to 12 apps
+        items.sort { a, b in
+            if a.bundleId == "com.apple.finder" { return true }
+            if b.bundleId == "com.apple.finder" { return false }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        }
+        return Array(items.prefix(12))
+    }
+
+    public func controlRunningApp(path: String, bundleId: String, op: String) -> String {
+        recordPadInteraction()
+        let match = NSWorkspace.shared.runningApplications.first { app in
+            if !bundleId.isEmpty && app.bundleIdentifier == bundleId { return true }
+            if !path.isEmpty && app.bundleURL?.path == path { return true }
+            return false
+        }
+        let label = match?.localizedName ?? ((path as NSString).deletingPathExtension as NSString).lastPathComponent
+        switch op {
+        case "hide":
+            match?.hide()
+            return "Ocultada: \(label)"
+        case "quit":
+            if match?.bundleIdentifier == "com.apple.finder" {
+                match?.hide()
+                return "Ocultado: Finder"
+            }
+            match?.terminate()
+            return "Cerrando: \(label)"
+        default:
+            if let app = match {
+                app.unhide()
+                app.activate()
+                return "Enfocada: \(label)"
+            } else if !path.isEmpty {
+                launchOrFocusApplication(pathOrName: path)
+                return "Abriendo: \(label)"
+            }
+            return "App no disponible"
         }
     }
 
@@ -2685,7 +2806,11 @@ public final class MacSystemEngine {
 
     // MARK: - qBittorrent Web API v2 Native Integration
 
-    public func discoverDefaultQBitSettings() -> (url: String, username: String, webUIEnabled: Bool) {
+    public func discoverDefaultQBitSettings(force: Bool = false) -> (url: String, username: String, webUIEnabled: Bool) {
+        let now = Date().timeIntervalSince1970
+        if !force && cachedQBitIniSnap.ts > 0 && (now - cachedQBitIniSnap.ts < 20.0) {
+            return (cachedQBitIniSnap.url, cachedQBitIniSnap.username, cachedQBitIniSnap.webUIEnabled)
+        }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let candidates = [
             "\(home)/.config/qBittorrent/qBittorrent.ini",
@@ -2733,6 +2858,7 @@ public final class MacSystemEngine {
                 break
             }
         }
+        cachedQBitIniSnap = ("http://127.0.0.1:\(port)", user, enabled, now)
         return ("http://127.0.0.1:\(port)", user, enabled)
     }
 
@@ -2766,6 +2892,7 @@ public final class MacSystemEngine {
     }
 
     public func enableQBittorrentWebUIAutomatically() {
+        cachedQBitIniSnap.ts = 0
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             var curUser = "admin"
@@ -3321,7 +3448,11 @@ public final class MacSystemEngine {
 
     // MARK: - Tailscale Remote Access Auto-Detection (100.64.0.0/10 CGNAT / utun + MagicDNS)
 
-    public func readTailscaleSnapshot() -> (installed: Bool, ip: String, dns: String) {
+    public func readTailscaleSnapshot(force: Bool = false) -> (installed: Bool, ip: String, dns: String) {
+        let nowSnap = Date().timeIntervalSince1970
+        if !force && cachedTailscaleSnap.ts > 0 && (nowSnap - cachedTailscaleSnap.ts < 10.0) {
+            return (cachedTailscaleSnap.installed, cachedTailscaleSnap.ip, cachedTailscaleSnap.dns)
+        }
         let cliCandidates = [
             "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
             "/opt/homebrew/bin/tailscale",
@@ -3372,6 +3503,7 @@ public final class MacSystemEngine {
             cachedTailscaleDNS = ""
         }
 
+        cachedTailscaleSnap = (appInstalled, foundIP, cachedTailscaleDNS, nowSnap)
         return (appInstalled, foundIP, cachedTailscaleDNS)
     }
 
@@ -3909,10 +4041,34 @@ public final class MacSystemEngine {
         }
     }
 
-    // MARK: - Subprocess Helpers
+    // MARK: - In-Process Compiled NSAppleScript & Subprocess Helpers
+
+    /// Runs pre-compiled AppleScript directly inside Tacto's process on `appleScriptQueue` (zero /usr/bin/osascript fork/exec!).
+    private func evalCompiledAppleScriptOnQueue(key: String, source: String) -> String {
+        let script: NSAppleScript
+        if let existing = compiledAppleScripts[key] {
+            script = existing
+        } else if let created = NSAppleScript(source: source) {
+            created.compileAndReturnError(nil)
+            if compiledAppleScripts.count > 48 {
+                compiledAppleScripts.removeAll(keepingCapacity: true)
+            }
+            compiledAppleScripts[key] = created
+            script = created
+        } else {
+            return ""
+        }
+        var errDict: NSDictionary? = nil
+        let desc = script.executeAndReturnError(&errDict)
+        if errDict != nil { return "" }
+        return (desc.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     private func runAppleScriptAsync(_ source: String) {
-        runProcessAsync("/usr/bin/osascript", ["-e", source])
+        appleScriptQueue.async { [weak self] in
+            guard let self = self else { return }
+            _ = self.evalCompiledAppleScriptOnQueue(key: source, source: source)
+        }
     }
 
     private func runProcessAsync(_ launchPath: String, _ args: [String]) {

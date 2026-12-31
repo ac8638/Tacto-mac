@@ -15,6 +15,7 @@ swiftc -O -parse-as-library \
     -framework CoreGraphics \
     -framework ScreenCaptureKit \
     -framework EventKit \
+    -framework CoreMIDI \
     -framework CoreAudio \
     -framework AudioToolbox \
     -framework AVFoundation \
@@ -40,6 +41,10 @@ fi
 if [ -f "Assets/tacto-icon.png" ]; then
     cp "Assets/tacto-icon.png" "$APP_DIR/Contents/Resources/tacto-icon.png"
 fi
+if [ -d "Resources/web" ]; then
+    rm -rf "$APP_DIR/Contents/Resources/web"
+    cp -R "Resources/web" "$APP_DIR/Contents/Resources/web"
+fi
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -63,9 +68,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.2.0</string>
+    <string>1.3.0</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>

@@ -34,6 +34,7 @@ public final class OBSWebSocketEngine {
     private var previewDataURL: String = ""
     private var scenes: [String] = []
     private var sources: [OBSSourceItem] = []
+    private var cachedOBSInstalled: (val: Bool, ts: TimeInterval) = (false, 0)
 
     private init() {}
 
@@ -114,7 +115,11 @@ public final class OBSWebSocketEngine {
         virtualCam: Bool, currentScene: String, previewDataURL: String,
         scenes: [String], sources: [OBSSourceItem]
     ) {
-        let installed = FileManager.default.fileExists(atPath: "/Applications/OBS.app")
+        let nowInst = Date().timeIntervalSince1970
+        if nowInst - cachedOBSInstalled.ts >= 30.0 {
+            cachedOBSInstalled = (FileManager.default.fileExists(atPath: "/Applications/OBS.app"), nowInst)
+        }
+        let installed = cachedOBSInstalled.val
         guard config.effectiveOBSEnabled else {
             disconnect()
             return (installed, false, false, false, "", false, false, "", false, "", "", [], [])
@@ -132,13 +137,14 @@ public final class OBSWebSocketEngine {
 
         ensureConnectedIfNeeded(config: config)
 
+        let hasVisibleOBSWidget = config.pages.contains { !$0.effectiveIsHidden && $0.items.contains { $0.widget?.type == .obsStudio } }
         let now = Date().timeIntervalSince1970
         stateLock.lock()
         let conn = isIdentified
         let activeScene = currentScene
         let needTimerRefresh = conn && (streaming || recording) && (now - lastStatusPoll >= 1.5)
         let needPeriodicRefresh = conn && (now - lastStatusPoll >= 8.0)
-        let needPreviewRefresh = conn && !activeScene.isEmpty && (now - lastPreviewPoll >= 2.8)
+        let needPreviewRefresh = conn && hasVisibleOBSWidget && !activeScene.isEmpty && (now - lastPreviewPoll >= 3.0)
         if needTimerRefresh || needPeriodicRefresh {
             lastStatusPoll = now
         }

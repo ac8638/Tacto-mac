@@ -25,7 +25,7 @@ public final class GitHubUpdater: ObservableObject {
 
     private init() {
         let infoVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-        self.currentVersion = (infoVer?.isEmpty == false) ? infoVer! : "1.2.0"
+        self.currentVersion = (infoVer?.isEmpty == false) ? infoVer! : "1.3.0"
         self.releasePageURL = Self.repoWebURL
     }
 
@@ -260,7 +260,8 @@ public final class GitHubUpdater: ObservableObject {
             }
 
             DispatchQueue.main.async {
-                self.statusMessage = "🚀 Instalando nueva versión y reiniciando Tacto..."
+                _ = AppStateStore.shared.createTimestampedBackup(reason: "pre-update")
+                self.statusMessage = "🚀 Copia de seguridad guardada. Instalando nueva versión y reiniciando..."
                 self.launchDetachedSwapAndTerminate(newAppPath: newAppURL.path, destAppPath: destAppPath, cleanupDir: workDir.path)
             }
         }.resume()

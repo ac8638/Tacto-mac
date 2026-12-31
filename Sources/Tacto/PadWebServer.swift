@@ -146,15 +146,31 @@ public final class PadWebServer {
             self.clientsLock.lock()
             let sessions = Array(self.wsClients.values)
             self.clientsLock.unlock()
+            guard !sessions.isEmpty else { return }
 
-            for session in sessions {
+            // Serialize JSON once per LAN/WAN class instead of re-encoding per connected client
+            func buildBootstrapFrame(isLAN: Bool) -> Data? {
                 var st = baseSt
                 st.serverBuildId = buildId
-                st.clientOnLocalLAN = session.isLocalLAN
+                st.clientOnLocalLAN = isLAN
                 let payload = BootstrapPayload(authorized: true, config: cfg, state: st)
                 guard let data = try? JSONEncoder().encode(WSEnvelope(type: "bootstrap", bootstrap: payload, state: nil)),
-                      let json = String(data: data, encoding: .utf8) else { continue }
-                let frame = Self.encodeWebSocketTextFrame(json)
+                      let json = String(data: data, encoding: .utf8) else { return nil }
+                return Self.encodeWebSocketTextFrame(json)
+            }
+            var lanFrame: Data? = nil
+            var wanFrame: Data? = nil
+
+            for session in sessions {
+                let frame: Data?
+                if session.isLocalLAN {
+                    if lanFrame == nil { lanFrame = buildBootstrapFrame(isLAN: true) }
+                    frame = lanFrame
+                } else {
+                    if wanFrame == nil { wanFrame = buildBootstrapFrame(isLAN: false) }
+                    frame = wanFrame
+                }
+                guard let frame = frame else { continue }
                 session.connection.send(content: frame, completion: .contentProcessed { [weak self] err in
                     if err != nil {
                         self?.removeWebSocketSession(id: session.id)
@@ -171,14 +187,29 @@ public final class PadWebServer {
             self.clientsLock.lock()
             let sessions = Array(self.wsClients.values)
             self.clientsLock.unlock()
+            guard !sessions.isEmpty else { return }
 
-            for session in sessions {
+            func buildStateFrame(isLAN: Bool) -> Data? {
                 var st = state
                 if st.serverBuildId.isEmpty { st.serverBuildId = buildId }
-                st.clientOnLocalLAN = session.isLocalLAN
+                st.clientOnLocalLAN = isLAN
                 guard let data = try? JSONEncoder().encode(WSEnvelope(type: "state", bootstrap: nil, state: st)),
-                      let json = String(data: data, encoding: .utf8) else { continue }
-                let frame = Self.encodeWebSocketTextFrame(json)
+                      let json = String(data: data, encoding: .utf8) else { return nil }
+                return Self.encodeWebSocketTextFrame(json)
+            }
+            var lanFrame: Data? = nil
+            var wanFrame: Data? = nil
+
+            for session in sessions {
+                let frame: Data?
+                if session.isLocalLAN {
+                    if lanFrame == nil { lanFrame = buildStateFrame(isLAN: true) }
+                    frame = lanFrame
+                } else {
+                    if wanFrame == nil { wanFrame = buildStateFrame(isLAN: false) }
+                    frame = wanFrame
+                }
+                guard let frame = frame else { continue }
                 session.connection.send(content: frame, completion: .contentProcessed { [weak self] err in
                     if err != nil {
                         self?.removeWebSocketSession(id: session.id)
@@ -195,6 +226,7 @@ public final class PadWebServer {
         clientsLock.unlock()
         DispatchQueue.main.async {
             AppStateStore.shared.activeWebSocketCount = count
+            AppStateStore.shared.wakeTelemetryImmediately()
         }
     }
 
@@ -318,6 +350,7 @@ public final class PadWebServer {
                 let store = AppStateStore.shared
                 authorized = store.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
                 if authorized {
+                    store.noteClientActivity()
                     var st = store.liveState
                     st.serverBuildId = store.serverBuildId
                     st.clientOnLocalLAN = isLocalLANClient
@@ -364,7 +397,31 @@ public final class PadWebServer {
                 connection: connection,
                 status: "200 OK",
                 contentType: "text/html; charset=utf-8",
-                body: Data(WebClientHTML.indexHTML.utf8)
+                body: WebClientHTML.indexHTMLData
+            )
+
+        case ("GET", "/modular"):
+            sendHTTPResponse(
+                connection: connection,
+                status: "200 OK",
+                contentType: "text/html; charset=utf-8",
+                body: WebClientHTML.modularIndexHTMLData
+            )
+
+        case ("GET", "/themes.css"):
+            sendHTTPResponse(
+                connection: connection,
+                status: "200 OK",
+                contentType: "text/css; charset=utf-8",
+                body: WebClientHTML.themesCSSData
+            )
+
+        case ("GET", "/pad.js"):
+            sendHTTPResponse(
+                connection: connection,
+                status: "200 OK",
+                contentType: "application/javascript; charset=utf-8",
+                body: WebClientHTML.padJSData
             )
 
         case ("GET", "/manifest.json"):
@@ -440,6 +497,7 @@ public final class PadWebServer {
                 let store = AppStateStore.shared
                 authorized = store.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
                 if authorized {
+                    store.noteClientActivity()
                     var st = store.liveState
                     st.serverBuildId = store.serverBuildId
                     st.clientOnLocalLAN = isLocalLANClient
@@ -461,6 +519,7 @@ public final class PadWebServer {
                 let store = AppStateStore.shared
                 authorized = store.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
                 if authorized {
+                    store.noteClientActivity()
                     var st = store.liveState
                     st.serverBuildId = store.serverBuildId
                     st.clientOnLocalLAN = isLocalLANClient
@@ -478,6 +537,7 @@ public final class PadWebServer {
             var authorized = false
             DispatchQueue.main.sync {
                 authorized = AppStateStore.shared.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
+                if authorized { AppStateStore.shared.noteClientActivity() }
             }
             guard authorized else {
                 sendJSON(connection: connection, status: "401 Unauthorized", dict: ["ok": false, "authorized": false])
@@ -543,6 +603,22 @@ public final class PadWebServer {
                     self.sendHTTPResponse(connection: connection, status: "503 Service Unavailable", contentType: "text/plain", body: Data("Screen Capture Permission Needed".utf8))
                 }
             }
+
+        case ("GET", "/api/screen-stream"):
+            let token = extractToken(headers: headers, query: query)
+            var authorized = false
+            DispatchQueue.main.sync {
+                authorized = AppStateStore.shared.isTokenAuthorized(token, forceRequirePin: forcePinForRemote)
+            }
+            guard authorized else {
+                sendJSON(connection: connection, status: "401 Unauthorized", dict: ["authorized": false])
+                return
+            }
+            let dispIdx = Int(query["d"] ?? "0") ?? 0
+            let maxW = CGFloat(Int(query["w"] ?? (isLocalLANClient ? "1280" : "800")) ?? 1120)
+            let qual = CGFloat(Double(query["q"] ?? (isLocalLANClient ? "0.60" : "0.42")) ?? 0.56)
+            let fps = max(2, min(18, Int(query["fps"] ?? (isLocalLANClient ? "12" : "5")) ?? 10))
+            startMJPEGScreenStream(connection: connection, displayIndex: dispIdx, maxWidth: maxW, quality: qual, fps: fps)
 
         case ("POST", "/api/upload"):
             let token = extractToken(headers: headers, query: query)
@@ -1062,16 +1138,69 @@ public final class PadWebServer {
                 break
             }
 
+        case "runningAppOp":
+            let path = (json["path"] as? String) ?? ""
+            let bid = (json["bundleId"] as? String) ?? ""
+            let op = (json["op"] as? String) ?? "focus"
+            logMsg = MacSystemEngine.shared.controlRunningApp(path: path, bundleId: bid, op: op)
+
+        case "midiOp":
+            let op = (json["op"] as? String) ?? "cc"
+            let ch = (json["channel"] as? NSNumber)?.intValue ?? 1
+            let num = (json["number"] as? NSNumber)?.intValue ?? 1
+            let val = (json["value"] as? NSNumber)?.intValue ?? 100
+            if op == "note" {
+                MacMIDIEngine.shared.sendNoteTrigger(channel: ch, note: num, velocity: val)
+                logMsg = "MIDI Nota \(num) (Ch \(ch))"
+            } else {
+                MacMIDIEngine.shared.sendControlChange(channel: ch, cc: num, value: val)
+                return "MIDI CC \(num)=\(val)" // Fast-path without redundant full telemetry poll on 30Hz fader drag
+            }
+
+        case "pinnedButton":
+            let slotIdx = (json["slot"] as? NSNumber)?.intValue ?? 0
+            let isLongPress = (json["longPress"] as? Bool) ?? false
+            var matchedAction: PadAction? = nil
+            var matchedLabel = ""
+            var cfgSnapshot = AppConfig()
+            DispatchQueue.main.sync {
+                let store = AppStateStore.shared
+                let pinned = store.config.effectivePinnedItems
+                if pinned.indices.contains(slotIdx) {
+                    let item = pinned[slotIdx]
+                    if isLongPress, let hold = item.holdAction {
+                        matchedAction = hold
+                        matchedLabel = item.effectiveHoldLabel.isEmpty ? "\(item.label) (Mantener)" : item.effectiveHoldLabel
+                    } else {
+                        matchedAction = item.action
+                        matchedLabel = item.label
+                    }
+                }
+                cfgSnapshot = store.config
+            }
+            if let act = matchedAction {
+                let res = MacSystemEngine.shared.execute(action: act, config: cfgSnapshot)
+                logMsg = "📌 \(matchedLabel): \(res)"
+            }
+
+        case "setMirrorQuality":
+            let qMode = (json["mode"] as? String) ?? "auto"
+            DispatchQueue.main.sync {
+                AppStateStore.shared.config.effectiveMirrorQualityMode = qMode
+            }
+            logMsg = "Calidad Monitor: \(qMode.uppercased())"
+
         default:
             break
         }
 
-        // Coalesced telemetry refresh so continuous 30Hz fader sliding stays silky smooth
-        scheduleCoalescedTelemetryBroadcast(logMsg: logMsg)
+        // Coalesced telemetry refresh: use longer settle window (0.28s) on continuous 30Hz faders so drags never trigger heavy polling mid-slide
+        let isContinuousFader = (kind == "volume" || kind == "micVolume" || kind == "monitorBrightness" || kind == "appVolume" || kind == "seekTrack")
+        scheduleCoalescedTelemetryBroadcast(logMsg: logMsg, delay: isContinuousFader ? 0.28 : 0.07)
         return logMsg
     }
 
-    private func scheduleCoalescedTelemetryBroadcast(logMsg: String) {
+    private func scheduleCoalescedTelemetryBroadcast(logMsg: String, delay: TimeInterval = 0.07) {
         serverQueue.async { [weak self] in
             guard let self = self else { return }
             self.pendingTelemetryWork?.cancel()
@@ -1091,7 +1220,7 @@ public final class PadWebServer {
                 }
             }
             self.pendingTelemetryWork = work
-            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.07, execute: work)
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + delay, execute: work)
         }
     }
 
@@ -1199,6 +1328,80 @@ public final class PadWebServer {
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LENGTH))
         CC_SHA1(bytes, CC_LONG(bytes.count), &digest)
         return Data(digest).base64EncodedString()
+    }
+
+    // MARK: - Continuous Multipart MJPEG Live Screen Stream (/api/screen-stream)
+
+    private func startMJPEGScreenStream(
+        connection: NWConnection,
+        displayIndex: Int,
+        maxWidth: CGFloat,
+        quality: CGFloat,
+        fps: Int
+    ) {
+        let head = [
+            "HTTP/1.1 200 OK",
+            "Content-Type: multipart/x-mixed-replace; boundary=tactoframe",
+            "Cache-Control: no-store, no-cache, must-revalidate",
+            "Pragma: no-cache",
+            "Connection: close",
+            "",
+            ""
+        ].joined(separator: "\r\n")
+
+        let interval = 1.0 / Double(max(2, min(18, fps)))
+
+        connection.send(content: Data(head.utf8), completion: .contentProcessed { [weak self] err in
+            guard let self = self, err == nil else {
+                connection.cancel()
+                return
+            }
+            self.sendNextMJPEGFrame(
+                connection: connection,
+                displayIndex: displayIndex,
+                maxWidth: maxWidth,
+                quality: quality,
+                interval: interval
+            )
+        })
+    }
+
+    private func sendNextMJPEGFrame(
+        connection: NWConnection,
+        displayIndex: Int,
+        maxWidth: CGFloat,
+        quality: CGFloat,
+        interval: TimeInterval
+    ) {
+        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+            guard let self = self else { return }
+            let t0 = Date().timeIntervalSince1970
+            guard let jpg = MacSystemEngine.shared.captureDisplayJPEGData(displayIndex: displayIndex, maxWidth: maxWidth, quality: quality) else {
+                connection.cancel()
+                return
+            }
+            var chunk = Data("--tactoframe\r\nContent-Type: image/jpeg\r\nContent-Length: \(jpg.count)\r\n\r\n".utf8)
+            chunk.append(jpg)
+            chunk.append(Data("\r\n".utf8))
+
+            connection.send(content: chunk, completion: .contentProcessed { [weak self] err in
+                guard let self = self, err == nil else {
+                    connection.cancel()
+                    return
+                }
+                let elapsed = Date().timeIntervalSince1970 - t0
+                let waitSec = max(0.02, interval - elapsed)
+                DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + waitSec) {
+                    self.sendNextMJPEGFrame(
+                        connection: connection,
+                        displayIndex: displayIndex,
+                        maxWidth: maxWidth,
+                        quality: quality,
+                        interval: interval
+                    )
+                }
+            })
+        }
     }
 
     // MARK: - HTTP Helpers

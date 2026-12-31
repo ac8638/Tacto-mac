@@ -239,7 +239,7 @@ public enum LibrariesAndDefaults {
 
         let glancesPage = PadPage(
             id: glancesId,
-            name: "Widgets Pro",
+            name: "Telemetría",
             icon: "📡",
             parentId: nil,
             columns: 5,
@@ -299,7 +299,7 @@ public enum LibrariesAndDefaults {
         if !hasQBit { qbitPage.effectiveIsHidden = true }
         if !hasPlex { plexPage.effectiveIsHidden = true }
 
-        config.schemaVersion = 9
+        config.schemaVersion = 10
         var starterPages: [PadPage] = [homePage, spotifyYTPage, agendaPage, monitorPage, obsPage]
         starterPages.append(qbitPage)
         starterPages.append(plexPage)
@@ -314,11 +314,13 @@ public enum LibrariesAndDefaults {
         return config
     }
 
-    // MARK: - All 27 Ready-Made Pro Shortcut Libraries
+    // MARK: - Ready-Made Shortcut & Hardware Templates
 
     public static let allLibraries: [ShortcutLibraryTemplate] = [
         obsStudioLibrary,
         homeAssistantLibrary,
+        coreMIDILibrary,
+        runningAppsLibrary,
         agendaRemindersSiriLibrary,
         spotifyYouTubeLibrary,
         disksAndDropLibrary,
@@ -350,6 +352,65 @@ public enum LibrariesAndDefaults {
         numpadProLibrary,
         macDesktopProLibrary
     ]
+
+    public static let coreMIDILibrary = ShortcutLibraryTemplate(
+        id: "coremidi_studio_desk",
+        name: "Mesa CoreMIDI Virtual (Logic / Ableton / DJ)",
+        category: "Media & Audio",
+        icon: "🎹",
+        appPath: "",
+        description: "Puerto nativo 'Tacto Virtual MIDI' sin drivers: 4 faders CC continuos, Jog Dial MIDI CC1 y pads de disparo de notas/escenas para cualquier DAW",
+        buildPage: { parentId in
+            var dialCfg = WidgetConfig(type: .rotaryDial)
+            dialCfg.effectiveDialMode = "midi"
+            let dialItem = PadItem(col: 3, row: 0, colSpan: 2, rowSpan: 2, kind: .widget, label: "Dial MIDI CC1", icon: "svg:dial", widget: dialCfg)
+
+            func midiPad(col: Int, row: Int, label: String, sub: String, note: Int, color: String) -> PadItem {
+                var act = PadAction(type: .midiMessage)
+                act.midiKind = "note"
+                act.midiChannel = 1
+                act.midiNumber = note
+                act.midiValue = 115
+                return PadItem(col: col, row: row, kind: .button, label: label, subtitle: sub, icon: "svg:piano", colorOverride: color, action: act)
+            }
+
+            var items: [PadItem] = [
+                widgetItem(col: 0, row: 0, colSpan: 3, rowSpan: 2, type: .midiFaderBank, label: "Tacto Virtual MIDI"),
+                dialItem,
+                midiPad(col: 0, row: 2, label: "Pad C3", sub: "NOTA 60", note: 60, color: "#0A84FF"),
+                midiPad(col: 1, row: 2, label: "Pad D3", sub: "NOTA 62", note: 62, color: "#2EE6D6"),
+                midiPad(col: 2, row: 2, label: "Pad E3", sub: "NOTA 64", note: 64, color: "#3DDC84"),
+                midiPad(col: 3, row: 2, label: "Pad G3", sub: "NOTA 67", note: 67, color: "#FFB000"),
+                parentId != nil
+                    ? backButton(col: 4, row: 2)
+                    : midiPad(col: 4, row: 2, label: "Pad A3", sub: "NOTA 69", note: 69, color: "#FF4D2A")
+            ]
+            return PadPage(name: "CoreMIDI", icon: "🎹", parentId: parentId, columns: 5, rows: 3, items: items)
+        }
+    )
+
+    public static let runningAppsLibrary = ShortcutLibraryTemplate(
+        id: "running_apps_switcher",
+        name: "Apps Abiertas en el Mac (Conmutador Dinámico)",
+        category: "macOS",
+        icon: "🚀",
+        appPath: "",
+        description: "Muestra en tiempo real las aplicaciones abiertas con sus iconos reales: toca para enfocar al instante o mantén pulsado para ocultar/cerrar",
+        buildPage: { parentId in
+            let items: [PadItem] = [
+                widgetItem(col: 0, row: 0, colSpan: 4, rowSpan: 2, type: .runningApps, label: "Apps Abiertas"),
+                widgetItem(col: 4, row: 0, colSpan: 1, rowSpan: 3, type: .volume),
+
+                windowButton(col: 0, row: 2, label: "Mitad Izq.", subtitle: "50% ←", icon: "svg:win-left", color: "#38BDF8", cmd: .leftHalf),
+                windowButton(col: 1, row: 2, label: "Maximizar", subtitle: "100%", icon: "svg:win-max", color: "#10B981", cmd: .maximize),
+                windowButton(col: 2, row: 2, label: "Mitad Der.", subtitle: "→ 50%", icon: "svg:win-right", color: "#38BDF8", cmd: .rightHalf),
+                parentId != nil
+                    ? backButton(col: 3, row: 2)
+                    : systemButton(col: 3, row: 2, label: "Concentrar", subtitle: "SOLO 1 APP", icon: "svg:eye", color: "#FFB000", cmd: .singleAppFocusMode)
+            ]
+            return PadPage(name: "Apps Activas", icon: "🚀", parentId: parentId, columns: 5, rows: 3, items: items)
+        }
+    )
 
     public static func obsButton(
         col: Int, row: Int,
@@ -1308,35 +1369,40 @@ public enum LibrariesAndDefaults {
     )
 
     public static let browserNotionLibrary = ShortcutLibraryTemplate(
-        id: "web_notion",
-        name: "Navegador & Notion",
+        id: "web_browser_control",
+        name: "Navegación Web",
         category: "Productivity",
         icon: "🌐",
-        description: "Pestañas, Inspector DevTools, enlaces directos en navegador elegido y Notion",
+        description: "Control real de cualquier navegador (Safari, Brave, Chrome, Arc, Firefox): pestañas, barra URL, modo lectura, historial, descargas, DevTools y privado",
         buildPage: { parentId in
-            var notionURL = PadAction(type: .openURL)
-            notionURL.urlOrPath = "https://www.notion.so"
-            var ghURL = PadAction(type: .openURL)
-            ghURL.urlOrPath = "https://github.com"
+            var page = PadPage(
+                name: "Navegador",
+                icon: "🌐",
+                parentId: parentId,
+                columns: 5,
+                rows: 3,
+                items: [
+                    parentId != nil ? backButton(col: 0, row: 0) : shortcutButton(col: 0, row: 0, label: "Nueva Pest.", subtitle: "⌘T", icon: "svg:plus", color: "#0A84FF", key: "t", modifiers: ["cmd"]),
+                    shortcutButton(col: 1, row: 0, label: "Reabrir Pest.", subtitle: "⇧⌘T", icon: "svg:undo", key: "t", modifiers: ["cmd", "shift"]),
+                    shortcutButton(col: 2, row: 0, label: "Cerrar Pest.", subtitle: "⌘W", icon: "svg:trash", color: "#FF4D2A", key: "w", modifiers: ["cmd"]),
+                    shortcutButton(col: 3, row: 0, label: "Pest. Ant.", subtitle: "⇧⌘[", icon: "svg:prev", key: "[", modifiers: ["cmd", "shift"]),
+                    shortcutButton(col: 4, row: 0, label: "Pest. Sig.", subtitle: "⇧⌘]", icon: "svg:next", key: "]", modifiers: ["cmd", "shift"]),
 
-            let items: [PadItem] = [
-                parentId != nil ? backButton(col: 0, row: 0) : shortcutButton(col: 0, row: 0, label: "Nueva Pest.", subtitle: "⌘T", icon: "svg:plus", key: "t", modifiers: ["cmd"]),
-                shortcutButton(col: 1, row: 0, label: "Reabrir Pest.", subtitle: "⇧⌘T", icon: "svg:undo", key: "t", modifiers: ["cmd", "shift"]),
-                shortcutButton(col: 2, row: 0, label: "Cerrar Pest.", subtitle: "⌘W", icon: "svg:trash", key: "w", modifiers: ["cmd"]),
-                shortcutButton(col: 3, row: 0, label: "Recargar", subtitle: "⌘R", icon: "svg:refresh", key: "r", modifiers: ["cmd"]),
-                shortcutButton(col: 4, row: 0, label: "DevTools", subtitle: "⌥⌘I", icon: "svg:code", key: "i", modifiers: ["cmd", "opt"]),
+                    shortcutButton(col: 0, row: 1, label: "Barra URL", subtitle: "⌘L", icon: "svg:globe", color: "#2EE6D6", key: "l", modifiers: ["cmd"]),
+                    shortcutButton(col: 1, row: 1, label: "Buscar Pág.", subtitle: "⌘F", icon: "svg:search", key: "f", modifiers: ["cmd"]),
+                    shortcutButton(col: 2, row: 1, label: "Modo Lectura", subtitle: "⇧⌘R", icon: "svg:book", color: "#FFB000", key: "r", modifiers: ["cmd", "shift"]),
+                    shortcutButton(col: 3, row: 1, label: "Recargar", subtitle: "⌘R", icon: "svg:refresh", key: "r", modifiers: ["cmd"]),
+                    shortcutButton(col: 4, row: 1, label: "Privado", subtitle: "⇧⌘N", icon: "svg:lock", color: "#B388FF", key: "n", modifiers: ["cmd", "shift"]),
 
-                PadItem(col: 0, row: 1, kind: .button, label: "Notion", subtitle: "WEB", icon: "svg:book", action: notionURL),
-                PadItem(col: 1, row: 1, kind: .button, label: "GitHub", subtitle: "WEB", icon: "svg:git", action: ghURL),
-                shortcutButton(col: 2, row: 1, label: "Buscar Pág.", subtitle: "⌘F", icon: "svg:search", key: "f", modifiers: ["cmd"]),
-                shortcutButton(col: 3, row: 1, label: "Descargas", subtitle: "⌥⌘L", icon: "svg:save", key: "l", modifiers: ["cmd", "opt"]),
-                shortcutButton(col: 4, row: 1, label: "Privado", subtitle: "⇧⌘N", icon: "svg:lock", key: "n", modifiers: ["cmd", "shift"]),
-
-                widgetItem(col: 0, row: 2, colSpan: 2, rowSpan: 1, type: .clock),
-                widgetItem(col: 2, row: 2, colSpan: 1, rowSpan: 1, type: .weather),
-                widgetItem(col: 3, row: 2, colSpan: 2, rowSpan: 1, type: .nowPlaying)
-            ]
-            return PadPage(name: "Web & Notion", icon: "🌐", parentId: parentId, columns: 5, rows: 3, items: items)
+                    shortcutButton(col: 0, row: 2, label: "Atrás Web", subtitle: "⌘[", icon: "svg:back", key: "[", modifiers: ["cmd"]),
+                    shortcutButton(col: 1, row: 2, label: "Marcador", subtitle: "⌘D", icon: "svg:star", color: "#F59E0B", key: "d", modifiers: ["cmd"]),
+                    shortcutButton(col: 2, row: 2, label: "Descargas", subtitle: "⌥⌘L", icon: "svg:save", key: "l", modifiers: ["cmd", "opt"]),
+                    shortcutButton(col: 3, row: 2, label: "DevTools", subtitle: "⌥⌘I", icon: "svg:code", key: "i", modifiers: ["cmd", "opt"]),
+                    shortcutButton(col: 4, row: 2, label: "Zoom 100%", subtitle: "⌘0", icon: "svg:fullscreen", key: "0", modifiers: ["cmd"])
+                ]
+            )
+            page.crossPlatformAppSlug = "browser"
+            return page
         }
     )
 
@@ -1365,8 +1431,8 @@ public enum LibrariesAndDefaults {
 
     public static let macDesktopProLibrary = ShortcutLibraryTemplate(
         id: "mac_desktop_pro",
-        name: "Centro Pro macOS (AirPods, Notas & Escritorio)",
-        category: "macOS Pro",
+        name: "Centro macOS (AirPods, Notas & Escritorio)",
+        category: "macOS",
         icon: "🎧",
         description: "Selector rápido de AirPods/Audio + Volumen por App (Spotify/Música), Nota o Dictado a Notas de Apple u Obsidian, Modo Concentración, Expulsar Discos y Papelera en vivo",
         buildPage: { parentId in
@@ -1524,6 +1590,8 @@ public enum LibrariesAndDefaults {
         ("svg:film", "Modo Cine / Plex", "film.fill"),
         ("svg:drive", "Disco Duro / Almacenamiento", "externaldrive.fill"),
         ("svg:upload", "Subir Archivo / Tacto Drop", "arrow.up.doc.fill"),
+        ("svg:piano", "MIDI / Piano / Sintetizador", "pianokeys"),
+        ("svg:apps", "Apps Abiertas / Dock", "square.grid.3x2.fill"),
         ("svg:bolt", "Macro / Rayo", "bolt.fill")
     ]
 

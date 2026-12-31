@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@600..900&family=VT323&family=Barlow+Condensed:ital,wght@0,400;0,600;0,700;1,800&family=Hanken+Grotesk:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<title>Tacto</title>
+<link rel="stylesheet" href="/themes.css">
+</head>
+<body>
+
+<div id="app" class="theme-obsidian">
+  <div id="padbar">
+    <div class="pb-left">
+      <span id="conn-dot" class="sig-led"></span>
+      <span id="conn-label">CONECTANDO</span>
+      <span id="ver-badge" class="pb-btn" style="margin-left:8px; opacity:0.85; cursor:default;">v1.3.0</span>
+      <span id="brand-logo" style="margin-left:10px; font-weight:700;"></span>
+    </div>
+    <div class="pb-right">
+      <span id="host-url"></span>
+      <span id="lang-btn" class="pb-btn" onclick="cyclePadLanguage()">ES</span>
+      <span id="auto-btn" class="pb-btn lit" onclick="toggleAutoProfileLock()">AUTO</span>
+      <span id="standby-btn" class="pb-btn" onclick="enterStandbyManual()">NOCHE</span>
+      <span id="awake-btn" class="pb-btn" onclick="toggleKeepAwake()">&#9728; ACTIVA</span>
+      <span class="pb-btn" onclick="toggleMobileChrome()">HUD</span>
+      <span class="pb-btn" onclick="toggleFullScreen()">FULL</span>
+    </div>
+  </div>
+  <span id="hud-restore-pill" onclick="toggleMobileChrome()">HUD &#9662;</span>
+  <div id="toast-banner"></div>
+  <input type="file" id="tacto-file-input" style="display:none;" onchange="handleTactoFilePicked(this)">
+
+  <div id="stage-wrap">
+    <div id="pinned-col" style="display:none;"></div>
+    <div id="grid-stage"></div>
+  </div>
+
+  <div id="bottom-dock">
+    <div id="back-btn" class="back-chip" style="display:none;" onclick="goParentPage()">&#8592; Volver</div>
+    <div id="page-dots"></div>
+  </div>
+</div>
+
+<!-- Smart StandBy «Pantalla de Salón» (Large Album Artwork + Clock + Weather + Next Event) -->
+<div id="standby-overlay" onclick="wakeFromStandby()" ontouchstart="wakeFromStandby()">
+  <div id="sb-inner">
+    <div id="sb-layout">
+      <div id="sb-nowplaying-card" style="display:none;">
+        <div id="sb-art-wrap"></div>
+        <div id="sb-np-info">
+          <div id="sb-np-source">AHORA SUENA</div>
+          <div id="sb-np-title"></div>
+          <div id="sb-np-artist"></div>
+          <div id="sb-np-bar-bg"><div id="sb-np-bar-fill"></div></div>
+        </div>
+      </div>
+      <div id="sb-clock-col">
+        <div id="sb-date" style="font-family:var(--f-mono); font-size:12px; letter-spacing:0.22em; color:#FF3B1F; margin-bottom:8px;">TACTO · PANTALLA DE SALÓN</div>
+        <div id="sb-clock">--:--</div>
+        <div id="sb-sub">Clima en vivo</div>
+        <div id="sb-agenda" style="margin-top:10px; font-family:var(--f-mono); font-size:12.5px; color:#0A84FF;"></div>
+        <div id="sb-media" style="display:none;"></div>
+      </div>
+    </div>
+    <div style="margin-top:26px; font-family:var(--f-mono); font-size:9.5px; letter-spacing:0.18em; opacity:0.42; text-align:center;">TOCA EN CUALQUIER LUGAR PARA VOLVER AL PANEL</div>
+  </div>
+</div>
+
+<!-- Fullscreen Zoomable Live Mac Monitor Overlay (Ideal for Mobile Phone & Tablet!) -->
+<div id="screen-fs-overlay">
+  <div id="sfs-bar">
+    <div style="display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center;">
+      <span class="mini-btn" id="sfs-mon-btn" onclick="cycleMirrorDisplay()">MON 1</span>
+      <span class="mini-btn" id="sfs-qual-btn" onclick="cycleMirrorQuality()" style="margin-left:5px; color:#2EE6D6; border-color:rgba(46,230,214,0.45);">AUTO</span>
+      <span class="mini-btn" id="sfs-mode-btn" onclick="cycleMirrorTouchMode()" style="margin-left:5px;">CLIC IZQ</span>
+      <span class="mini-btn" id="sfs-zoom-btn" onclick="cycleMirrorZoom()" style="margin-left:5px;">ZOOM 1&times;</span>
+    </div>
+    <div style="display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center;">
+      <span class="mini-btn" onclick="openRemoteKeyboard()">&#9000; TEXTO</span>
+      <span class="mini-btn" onclick="closeFullscreenMirror()" style="margin-left:6px; background:#FF3B1F; color:#0A0A0A; border-color:#FF3B1F;">SALIR &#10005;</span>
+    </div>
+  </div>
+  <div id="sfs-viewport" ontouchstart="sfsTouchStart(event)" ontouchmove="sfsTouchMove(event)" ontouchend="sfsTouchEnd(event)" onmousedown="sfsMouseDown(event)">
+    <img id="sfs-img" alt="">
+  </div>
+</div>
+
+<!-- Magnet Link Quick-Add Modal for qBittorrent -->
+<div id="magnet-modal" style="position:fixed; left:0; right:0; top:0; bottom:0; background:rgba(0,0,0,0.78); z-index:122; display:none; -webkit-align-items:flex-start; align-items:flex-start; -webkit-justify-content:center; justify-content:center; padding-top:32px;" onclick="if(event.target.id==='magnet-modal')closeMagnetModal()">
+  <div style="width:520px; max-width:94vw; background:#141413; border:1px solid #32322F; border-radius:16px; padding:16px; color:var(--bone);">
+    <div class="tl" style="margin-bottom:8px;"><span>AÑADIR TORRENT / MAGNET A QBITTORRENT</span><span onclick="closeMagnetModal()" style="cursor:pointer; color:#FF3B1F;">CERRAR &#10005;</span></div>
+    <input id="magnet-input" type="text" placeholder="Pega aquí enlace magnet:?xt=... o URL .torrent" style="width:100%; height:42px; padding:0 12px; border-radius:9px; border:1px solid #3A3A36; background:#090909; color:#EDEBE4; font-family:var(--f-mono); font-size:13px; -webkit-user-select:text; user-select:text;">
+    <div style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; margin-top:10px;">
+      <span class="mini-btn" onclick="sendClipboardMagnetDirect()">USAR PORTAPAPELES DEL MAC</span>
+      <span class="mini-btn" onclick="submitMagnetModal()" style="background:#3DDC84; color:#0A0A0A; border-color:#3DDC84;">DESCARGAR &#8595;</span>
+    </div>
+  </div>
+</div>
+
+<!-- Remote Keyboard Text Input Modal -->
+<div id="kbd-modal" onclick="if(event.target.id==='kbd-modal')closeRemoteKeyboard()">
+  <div id="kbd-card">
+    <div class="tl" style="margin-bottom:8px;"><span>TECLADO REMOTO MAC</span><span onclick="closeRemoteKeyboard()" style="cursor:pointer; color:#FF3B1F;">CERRAR &#10005;</span></div>
+    <input id="kbd-input" type="text" placeholder="Escribe para buscar o pegar en tu Mac..." onkeydown="if(event.keyCode===13){sendRemoteKeyboardText(true);}">
+    <div style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; margin-top:10px;">
+      <div>
+        <span class="mini-btn" onclick="sendRemoteSpecialKey('delete')">&#9003; BORRAR</span>
+        <span class="mini-btn" onclick="sendRemoteSpecialKey('esc')" style="margin-left:5px;">ESC</span>
+        <span class="mini-btn" onclick="sendRemoteSpecialKey('space')" style="margin-left:5px;">ESPACIO</span>
+      </div>
+      <div>
+        <span class="mini-btn" onclick="sendRemoteKeyboardText(false)">ESCRIBIR</span>
+        <span class="mini-btn" onclick="sendRemoteKeyboardText(true)" style="margin-left:5px; background:#FF3B1F; color:#0A0A0A; border-color:#FF3B1F;">INTRO &#9166;</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Note / Voice Dictation Modal -> Apple Notes or Obsidian -->
+<div id="note-modal" style="position:fixed; left:0; right:0; top:0; bottom:0; background:rgba(0,0,0,0.78); z-index:123; display:none; -webkit-align-items:flex-start; align-items:flex-start; -webkit-justify-content:center; justify-content:center; padding-top:30px;" onclick="if(event.target.id==='note-modal')closeQuickNoteModal()">
+  <div style="width:520px; max-width:94vw; background:#141418; border:1px solid #2E3240; border-radius:22px; padding:16px; color:#F5F8FF; box-shadow:0 24px 60px rgba(0,0,0,0.85);">
+    <div class="tl" style="margin-bottom:8px;"><span id="note-modal-title">NOTA RÁPIDA / DICTADO POR VOZ</span><span onclick="closeQuickNoteModal()" style="cursor:pointer; color:#FF3B1F;">CERRAR &#10005;</span></div>
+    <textarea id="note-input" placeholder="Escribe o usa el micrófono de dictado de tu teclado..." style="width:100%; height:96px; padding:10px 12px; border-radius:14px; border:1px solid #353B4C; background:#0A0B0F; color:#F5F8FF; font-family:var(--f-body); font-size:15px; outline:none; resize:none; -webkit-user-select:text; user-select:text;"></textarea>
+    <div style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; -webkit-align-items:center; align-items:center; margin-top:10px;">
+      <div>
+        <span class="mini-btn" id="note-tgt-apple" onclick="setQuickNoteTarget('appleNotes')" style="margin-right:6px;">&#128210; APPLE NOTES</span>
+        <span class="mini-btn" id="note-tgt-obs" onclick="setQuickNoteTarget('obsidian')">&#128142; OBSIDIAN</span>
+      </div>
+      <span class="mini-btn" onclick="submitQuickNoteModal()" style="background:#0A84FF; color:#FFFFFF; border-color:#0A84FF; padding:7px 14px;">GUARDAR EN MAC &#10003;</span>
+    </div>
+  </div>
+</div>
+
+<!-- 6-Digit Pairing Screen -->
+<div id="pair-overlay">
+  <div id="pair-box">
+    <div style="display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; -webkit-align-items:center; align-items:center;">
+      <div id="pair-step-lbl" style="font-family:var(--f-mono); font-size:10px; letter-spacing:0.16em; color:var(--signal); text-transform:uppercase;">[02] ● VINCULAR CON TACTO</div>
+      <span id="pair-lang-btn" class="pb-btn" onclick="cyclePadLanguage()" style="font-size:10px;">&#127760; ES</span>
+    </div>
+    <div style="font-family:var(--f-dot); font-size:28px; font-weight:800; margin-top:6px;">Tacto</div>
+    <div id="pair-desc-lbl" style="font-size:13px; color:var(--ash); margin-top:4px;">Escribe el código de 6 dígitos que muestra Tacto en tu Mac</div>
+    <div id="pin-slots">
+      <div class="pin-slot" id="ps0"></div>
+      <div class="pin-slot" id="ps1"></div>
+      <div class="pin-slot" id="ps2"></div>
+      <div class="pin-gap"></div>
+      <div class="pin-slot" id="ps3"></div>
+      <div class="pin-slot" id="ps4"></div>
+      <div class="pin-slot" id="ps5"></div>
+    </div>
+    <div id="pair-err"></div>
+    <div class="pin-pad">
+      <div class="pin-btn" onclick="pinTap('1')">1</div>
+      <div class="pin-btn" onclick="pinTap('2')">2</div>
+      <div class="pin-btn" onclick="pinTap('3')">3</div>
+      <div class="pin-btn" onclick="pinTap('4')">4</div>
+      <div class="pin-btn" onclick="pinTap('5')">5</div>
+      <div class="pin-btn" onclick="pinTap('6')">6</div>
+      <div class="pin-btn" onclick="pinTap('7')">7</div>
+      <div class="pin-btn" onclick="pinTap('8')">8</div>
+      <div class="pin-btn" onclick="pinTap('9')">9</div>
+      <div class="pin-btn" onclick="pinClear()" style="font-family:var(--f-mono); font-size:12px;">CLR</div>
+      <div class="pin-btn" onclick="pinTap('0')">0</div>
+      <div class="pin-btn" onclick="pinBack()" style="font-size:18px;">&#9003;</div>
+    </div>
+    <div class="pair-bar"></div>
+  </div>
+</div>
+
+<style id="custom-theme-style"></style>
+
+<script src="/pad.js"></script>
+</body>
+</html>

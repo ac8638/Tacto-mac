@@ -4,6 +4,17 @@ import AppKit
 import CoreImage
 import Security
 
+public struct ProfileImportPreview: Identifiable {
+    public let id: UUID = UUID()
+    public let kind: String // "workspace" or "singlePage"
+    public let title: String
+    public let sourcePlatform: String
+    public let appVersion: String
+    public let pageSummaries: [String]
+    public let totalItems: Int
+    public let rawData: Data
+}
+
 public final class AppStateStore: ObservableObject {
     public static let shared = AppStateStore()
 
@@ -25,9 +36,13 @@ public final class AppStateStore: ObservableObject {
     @Published public var selectedPageId: UUID? = nil
     @Published public var selectedItemId: UUID? = nil
     @Published public var launchAtLoginEnabled: Bool = false
+    @Published public var studioWindowVisible: Bool = false
+    @Published public var isIdleSleeping: Bool = false
+    @Published public var canUndo: Bool = false
+    @Published public var canRedo: Bool = false
 
     /// Unique build/process stamp so open tablet tabs auto-reload smoothly when Tacto.app updates
-    public let serverBuildId: String = "v5-\(Int(Date().timeIntervalSince1970))"
+    public let serverBuildId: String = "v6-\(Int(Date().timeIntervalSince1970))"
 
     /// One-time local preview token (256-bit CSPRNG) so clicking "Abrir Pad Web" on the Mac works immediately
     public let localPreviewToken: String = AppStateStore.generateSecureTokenHex(byteCount: 32)
@@ -36,16 +51,26 @@ public final class AppStateStore: ObservableObject {
     public var onLiveStateChanged: ((LiveSystemState) -> Void)?
 
     private let configFileURL: URL
+    private let backupsDirURL: URL
     private var telemetryTimer: Timer?
     private var appActivateObserver: NSObjectProtocol?
     private var lastAutoSwitchedHUDPageId: UUID? = nil
+    private var lastClientActivityTimestamp: TimeInterval = Date().timeIntervalSince1970
+    private var undoStack: [[PadPage]] = []
+    private var redoStack: [[PadPage]] = []
+    private var lastUndoSnapshotTime: TimeInterval = 0
+    private var lastUndoTag: String = ""
+    private var lastTelemetryRunTime: TimeInterval = 0
 
     private init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let dir = appSupport.appendingPathComponent("Tacto", isDirectory: true)
+        let bDir = dir.appendingPathComponent("backups", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: bDir, withIntermediateDirectories: true)
         let newConfigURL = dir.appendingPathComponent("config.json")
         self.configFileURL = newConfigURL
+        self.backupsDirURL = bDir
 
         if let data = try? Data(contentsOf: configFileURL),
            var loaded = try? JSONDecoder().decode(AppConfig.self, from: data),
@@ -180,6 +205,21 @@ public final class AppStateStore: ObservableObject {
                 changed = true
             }
 
+            // Non-destructive v10 (v1.3.0) upgrade: automatic backup before upgrading + mark onboarding complete for already-paired users
+            if (loaded.schemaVersion ?? 1) < 10 {
+                if let rawExisting = try? Data(contentsOf: newConfigURL) {
+                    Self.writeBackupData(rawExisting, into: bDir, reason: "pre-v1.3.0")
+                }
+                loaded.schemaVersion = 10
+                if loaded.onboardingCompleted == nil && !loaded.pairedDevices.isEmpty {
+                    loaded.onboardingCompleted = true
+                }
+                if loaded.dockVisibilityMode == nil {
+                    loaded.dockVisibilityMode = "whenStudioOpen"
+                }
+                changed = true
+            }
+
             if changed, let encoded = try? JSONEncoder().encode(loaded) {
                 try? encoded.write(to: configFileURL, options: .atomic)
             }
@@ -213,6 +253,17 @@ public final class AppStateStore: ObservableObject {
     public func setLaunchAtLogin(_ enabled: Bool) {
         MacSystemEngine.shared.setLaunchAtLogin(enabled)
         launchAtLoginEnabled = MacSystemEngine.shared.isLaunchAtLoginEnabled()
+    }
+
+    public func applyDockVisibilityPolicyNow() {
+        let mode = config.effectiveDockMode
+        if mode == "menuBarOnly" {
+            NSApp.setActivationPolicy(.accessory)
+        } else if mode == "always" {
+            NSApp.setActivationPolicy(.regular)
+        } else {
+            NSApp.setActivationPolicy(studioWindowVisible ? .regular : .accessory)
+        }
     }
 
     public func saveConfig() {
@@ -295,15 +346,68 @@ public final class AppStateStore: ObservableObject {
                 self.regeneratePin()
             }
             MacSystemEngine.shared.advanceSleepTimer(bySeconds: 1.5)
+
+            // 0% CPU Idle Sleep Mode: when no tablet WebSocket is connected, Studio is closed, and no HTTP client polled recently,
+            // pause background telemetry / AppleScript / subprocess polling completely.
+            let now = Date().timeIntervalSince1970
+            let hasActiveConsumer = (self.activeWebSocketCount > 0)
+                || self.studioWindowVisible
+                || (now - self.lastClientActivityTimestamp < 8.0)
+
+            guard hasActiveConsumer else {
+                if !self.isIdleSleeping {
+                    self.isIdleSleeping = true
+                }
+                return
+            }
+            if self.isIdleSleeping {
+                self.isIdleSleeping = false
+            }
+
+            // Adaptive cadence: 1.5s when a tablet/phone is actively connected; relaxed 4.5s when only Studio is open on Mac
+            let minInterval: TimeInterval = (self.activeWebSocketCount > 0 || (now - self.lastClientActivityTimestamp < 6.0)) ? 1.4 : 4.5
+            guard now - self.lastTelemetryRunTime >= minInterval else { return }
+            self.lastTelemetryRunTime = now
+
             let currentConfig = self.config
             let buildStamp = self.serverBuildId
             DispatchQueue.global(qos: .utility).async {
                 var snap = MacSystemEngine.shared.collectLiveState(config: currentConfig)
                 snap.serverBuildId = buildStamp
                 DispatchQueue.main.async {
-                    self.liveState = snap
-                    self.onLiveStateChanged?(snap)
+                    var prevCmp = self.liveState
+                    prevCmp.serverTimestamp = snap.serverTimestamp
+                    if prevCmp != snap {
+                        self.liveState = snap
+                    }
+                    if self.activeWebSocketCount > 0 {
+                        self.onLiveStateChanged?(snap)
+                    }
                 }
+            }
+        }
+    }
+
+    public func noteClientActivity() {
+        lastClientActivityTimestamp = Date().timeIntervalSince1970
+        if isIdleSleeping {
+            wakeTelemetryImmediately()
+        }
+    }
+
+    public func wakeTelemetryImmediately() {
+        lastClientActivityTimestamp = Date().timeIntervalSince1970
+        let wasSleeping = isIdleSleeping
+        isIdleSleeping = false
+        guard wasSleeping else { return }
+        let currentConfig = self.config
+        let buildStamp = self.serverBuildId
+        DispatchQueue.global(qos: .userInitiated).async {
+            var snap = MacSystemEngine.shared.collectLiveState(config: currentConfig)
+            snap.serverBuildId = buildStamp
+            DispatchQueue.main.async {
+                self.liveState = snap
+                self.onLiveStateChanged?(snap)
             }
         }
     }
@@ -333,6 +437,9 @@ public final class AppStateStore: ObservableObject {
             token: token
         )
         config.pairedDevices.append(device)
+        if config.onboardingCompleted == nil {
+            config.onboardingCompleted = true
+        }
         regeneratePin()
         return token
     }
@@ -440,13 +547,177 @@ public final class AppStateStore: ObservableObject {
         return config.pages.first(where: { $0.id == id })
     }
 
-    public func updatePage(_ updated: PadPage) {
+    public func updatePage(_ updated: PadPage, undoTag: String = "edit") {
         if let idx = config.pages.firstIndex(where: { $0.id == updated.id }) {
-            config.pages[idx] = updated
+            if config.pages[idx] != updated {
+                recordUndoSnapshot(tag: undoTag)
+                config.pages[idx] = updated
+            }
         }
     }
 
+    // MARK: - Visual Editor Undo / Redo (⌘Z / ⇧⌘Z), Duplicate (⌘D) & Direct Drag-Swap
+
+    public func recordUndoSnapshot(tag: String = "discrete") {
+        let now = Date().timeIntervalSince1970
+        let shouldCoalesce = (tag == "edit" && lastUndoTag == "edit" && (now - lastUndoSnapshotTime < 1.15) && !undoStack.isEmpty)
+        if !shouldCoalesce {
+            undoStack.append(config.pages)
+            if undoStack.count > 40 {
+                undoStack.removeFirst(undoStack.count - 40)
+            }
+        }
+        lastUndoSnapshotTime = now
+        lastUndoTag = tag
+        redoStack.removeAll()
+        canUndo = !undoStack.isEmpty
+        canRedo = false
+    }
+
+    public func undo() {
+        guard let prev = undoStack.popLast() else { return }
+        redoStack.append(config.pages)
+        config.pages = prev
+        if !config.pages.contains(where: { $0.id == selectedPageId }) {
+            selectedPageId = config.pages.first?.id
+        }
+        lastUndoTag = ""
+        canUndo = !undoStack.isEmpty
+        canRedo = !redoStack.isEmpty
+        lastActionLog = "↩ Deshacer aplicado"
+    }
+
+    public func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(config.pages)
+        config.pages = next
+        if !config.pages.contains(where: { $0.id == selectedPageId }) {
+            selectedPageId = config.pages.first?.id
+        }
+        lastUndoTag = ""
+        canUndo = !undoStack.isEmpty
+        canRedo = !redoStack.isEmpty
+        lastActionLog = "↪ Rehacer aplicado"
+    }
+
+    @discardableResult
+    public func duplicateItem(pageId: UUID, itemId: UUID) -> UUID? {
+        guard var pg = page(for: pageId),
+              let src = pg.items.first(where: { $0.id == itemId }) else { return nil }
+        let spanC = max(1, src.colSpan)
+        let spanR = max(1, src.rowSpan)
+
+        // Find nearest free slot that fits (colSpan x rowSpan), expanding rows by +1 if full
+        var foundSlot: (Int, Int)? = nil
+        outer: for r in 0..<pg.rows {
+            for c in 0..<pg.columns {
+                if c + spanC <= pg.columns && r + spanR <= pg.rows {
+                    var fits = true
+                    for rr in r..<(r + spanR) {
+                        for cc in c..<(c + spanC) {
+                            if isCellOccupied(in: pg, col: cc, row: rr) != nil {
+                                fits = false
+                                break
+                            }
+                        }
+                        if !fits { break }
+                    }
+                    if fits {
+                        foundSlot = (c, r)
+                        break outer
+                    }
+                }
+            }
+        }
+
+        if foundSlot == nil && pg.rows < 8 {
+            let newRow = pg.rows
+            pg.rows = min(8, pg.rows + spanR)
+            if spanC <= pg.columns && newRow + spanR <= pg.rows {
+                foundSlot = (0, newRow)
+            }
+        }
+
+        guard let (destCol, destRow) = foundSlot else {
+            lastActionLog = "No hay hueco libre en la cuadrícula para duplicar (amplía filas o columnas)"
+            return nil
+        }
+
+        var copy = src
+        copy.id = UUID()
+        copy.col = destCol
+        copy.row = destRow
+        pg.items.append(copy)
+        updatePage(pg, undoTag: "duplicate")
+        selectedItemId = copy.id
+        lastActionLog = "⧉ Duplicado: \(copy.label)"
+        return copy.id
+    }
+
+    public func duplicateSelectedItem() {
+        guard let pid = selectedPageId, let iid = selectedItemId else { return }
+        _ = duplicateItem(pageId: pid, itemId: iid)
+    }
+
+    /// Moves dragged item to (targetCol, targetRow) if free, OR swaps positions directly when dropped onto an occupied item!
+    public func moveOrSwapItem(pageId: UUID, draggedId: UUID, targetCol: Int, targetRow: Int) {
+        guard var pg = page(for: pageId),
+              let srcIdx = pg.items.firstIndex(where: { $0.id == draggedId }) else { return }
+        let src = pg.items[srcIdx]
+
+        if let targetOccupant = isCellOccupied(in: pg, col: targetCol, row: targetRow, ignoringItemId: draggedId),
+           let dstIdx = pg.items.firstIndex(where: { $0.id == targetOccupant.id }) {
+            // Direct swap between dragged item and target item!
+            let dst = pg.items[dstIdx]
+            let swappedSrcCol = min(max(0, pg.columns - src.colSpan), dst.col)
+            let swappedSrcRow = min(max(0, pg.rows - src.rowSpan), dst.row)
+            let swappedDstCol = min(max(0, pg.columns - dst.colSpan), src.col)
+            let swappedDstRow = min(max(0, pg.rows - dst.rowSpan), src.row)
+
+            // Verify neither collides with a third item after swapping
+            var collidesWithThird = false
+            for item in pg.items where item.id != src.id && item.id != dst.id {
+                let iCols = item.col..<(item.col + max(1, item.colSpan))
+                let iRows = item.row..<(item.row + max(1, item.rowSpan))
+                let sCols = swappedSrcCol..<(swappedSrcCol + max(1, src.colSpan))
+                let sRows = swappedSrcRow..<(swappedSrcRow + max(1, src.rowSpan))
+                let dCols = swappedDstCol..<(swappedDstCol + max(1, dst.colSpan))
+                let dRows = swappedDstRow..<(swappedDstRow + max(1, dst.rowSpan))
+                if (iCols.overlaps(sCols) && iRows.overlaps(sRows)) || (iCols.overlaps(dCols) && iRows.overlaps(dRows)) {
+                    collidesWithThird = true
+                    break
+                }
+            }
+            if !collidesWithThird {
+                pg.items[srcIdx].col = swappedSrcCol
+                pg.items[srcIdx].row = swappedSrcRow
+                pg.items[dstIdx].col = swappedDstCol
+                pg.items[dstIdx].row = swappedDstRow
+                updatePage(pg, undoTag: "swap")
+                selectedItemId = draggedId
+                lastActionLog = "⇄ Intercambiados: \(src.label) ↔ \(dst.label)"
+            }
+            return
+        }
+
+        // Move into empty cell(s)
+        let clampedC = min(max(0, pg.columns - max(1, src.colSpan)), targetCol)
+        let clampedR = min(max(0, pg.rows - max(1, src.rowSpan)), targetRow)
+        for rr in clampedR..<(clampedR + max(1, src.rowSpan)) {
+            for cc in clampedC..<(clampedC + max(1, src.colSpan)) {
+                if isCellOccupied(in: pg, col: cc, row: rr, ignoringItemId: draggedId) != nil {
+                    return
+                }
+            }
+        }
+        pg.items[srcIdx].col = clampedC
+        pg.items[srcIdx].row = clampedR
+        updatePage(pg, undoTag: "move")
+        selectedItemId = draggedId
+    }
+
     public func addBlankPage(name: String, icon: String = "🎛️", parentId: UUID? = nil) -> PadPage {
+        recordUndoSnapshot(tag: "addPage")
         var items: [PadItem] = []
         if parentId != nil {
             items.append(LibrariesAndDefaults.backButton(col: 0, row: 0))
@@ -479,6 +750,7 @@ public final class AppStateStore: ObservableObject {
     }
 
     public func importLibraryPage(_ template: ShortcutLibraryTemplate, parentId: UUID? = nil) -> PadPage {
+        recordUndoSnapshot(tag: "importTemplate")
         var page = template.buildPage(parentId)
         if parentId == nil && !template.appPath.isEmpty && (page.autoSwitchAppPath ?? "").isEmpty {
             page.autoSwitchAppPath = template.appPath
@@ -490,6 +762,7 @@ public final class AppStateStore: ObservableObject {
 
     public func deletePage(id: UUID) {
         guard config.pages.count > 1 else { return }
+        recordUndoSnapshot(tag: "deletePage")
         config.pages.removeAll { $0.id == id || $0.parentId == id }
         if selectedPageId == id || !config.pages.contains(where: { $0.id == selectedPageId }) {
             selectedPageId = config.pages.first?.id
@@ -551,6 +824,8 @@ public final class AppStateStore: ObservableObject {
 
     @discardableResult
     public func importPortableProfileData(_ data: Data) -> String {
+        _ = createTimestampedBackup(reason: "pre-import")
+        recordUndoSnapshot(tag: "importProfile")
         let dec = JSONDecoder()
         if let bundle = try? dec.decode(TactoPortableProfile.self, from: data),
            bundle.format == "tacto-portable-profile" {
@@ -582,5 +857,260 @@ public final class AppStateStore: ObservableObject {
             return "Configuración JSON importada (\(rawCfg.pages.count) páginas)"
         }
         return "Error: formato de perfil no válido"
+    }
+
+    // MARK: - Profile Preview (Local File or Shared URL) Before Applying
+
+    public func previewPortableProfileData(_ data: Data) -> ProfileImportPreview? {
+        let dec = JSONDecoder()
+        if let bundle = try? dec.decode(TactoPortableProfile.self, from: data),
+           bundle.format == "tacto-portable-profile" {
+            if bundle.kind == "singlePage", let pg = bundle.singlePage {
+                let summary = "\(pg.icon) \(pg.name) (\(pg.columns)×\(pg.rows) · \(pg.items.count) elementos)"
+                return ProfileImportPreview(
+                    kind: "singlePage",
+                    title: pg.name,
+                    sourcePlatform: bundle.sourcePlatform,
+                    appVersion: bundle.appVersion,
+                    pageSummaries: [summary],
+                    totalItems: pg.items.count,
+                    rawData: data
+                )
+            } else if let ws = bundle.workspace, !ws.pages.isEmpty {
+                let summaries = ws.pages.map { "\($0.icon) \($0.name) (\($0.columns)×\($0.rows) · \($0.items.count) elem.)" }
+                let total = ws.pages.reduce(0) { $0 + $1.items.count }
+                return ProfileImportPreview(
+                    kind: "workspace",
+                    title: "Espacio Completo (\(ws.pages.count) páginas · Tema \(ws.activeTheme.displayName))",
+                    sourcePlatform: bundle.sourcePlatform,
+                    appVersion: bundle.appVersion,
+                    pageSummaries: summaries,
+                    totalItems: total,
+                    rawData: data
+                )
+            }
+        }
+        if let rawCfg = try? dec.decode(AppConfig.self, from: data), !rawCfg.pages.isEmpty {
+            let summaries = rawCfg.pages.map { "\($0.icon) \($0.name) (\($0.columns)×\($0.rows) · \($0.items.count) elem.)" }
+            let total = rawCfg.pages.reduce(0) { $0 + $1.items.count }
+            return ProfileImportPreview(
+                kind: "workspace",
+                title: "Configuración Tacto (\(rawCfg.pages.count) páginas)",
+                sourcePlatform: "macos",
+                appVersion: "1.x",
+                pageSummaries: summaries,
+                totalItems: total,
+                rawData: data
+            )
+        }
+        return nil
+    }
+
+    public func fetchProfilePreviewFromURL(_ rawURL: String, completion: @escaping (Result<ProfileImportPreview, Error>) -> Void) {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "https" || scheme == "http") else {
+            completion(.failure(NSError(domain: "Tacto", code: 400, userInfo: [NSLocalizedDescriptionKey: "Introduce un enlace http:// o https:// válido"])))
+            return
+        }
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.setValue("Tacto-macOS/1.3.0", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+            DispatchQueue.main.async {
+                if let err = err {
+                    completion(.failure(err))
+                    return
+                }
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200...299).contains(code), let data = data, data.count <= 8_000_000 else {
+                    completion(.failure(NSError(domain: "Tacto", code: code, userInfo: [NSLocalizedDescriptionKey: "No se pudo descargar el perfil (HTTP \(code))"])))
+                    return
+                }
+                guard let preview = self?.previewPortableProfileData(data) else {
+                    completion(.failure(NSError(domain: "Tacto", code: 422, userInfo: [NSLocalizedDescriptionKey: "El enlace no contiene un archivo .tactoprofile.json válido"])))
+                    return
+                }
+                completion(.success(preview))
+            }
+        }.resume()
+    }
+
+    @discardableResult
+    public func applyPreviewedProfile(_ preview: ProfileImportPreview, appendPagesOnly: Bool) -> String {
+        if !appendPagesOnly || preview.kind == "singlePage" {
+            return importPortableProfileData(preview.rawData)
+        }
+        // Append workspace pages onto current workspace without overwriting existing pages or theme!
+        _ = createTimestampedBackup(reason: "pre-append-import")
+        recordUndoSnapshot(tag: "appendProfile")
+        let dec = JSONDecoder()
+        let importedPages: [PadPage]
+        if let bundle = try? dec.decode(TactoPortableProfile.self, from: preview.rawData), let ws = bundle.workspace {
+            importedPages = ws.pages
+        } else if let rawCfg = try? dec.decode(AppConfig.self, from: preview.rawData) {
+            importedPages = rawCfg.pages
+        } else {
+            return "Error al añadir páginas del perfil"
+        }
+
+        var idRemap: [UUID: UUID] = [:]
+        for p in importedPages { idRemap[p.id] = UUID() }
+        var firstAddedId: UUID? = nil
+        for var p in importedPages {
+            p.id = idRemap[p.id] ?? UUID()
+            if let oldParent = p.parentId {
+                p.parentId = idRemap[oldParent]
+            }
+            for iIdx in p.items.indices {
+                p.items[iIdx].id = UUID()
+                if let oldTarget = p.items[iIdx].action?.targetPageId, let mapped = idRemap[oldTarget] {
+                    p.items[iIdx].action?.targetPageId = mapped
+                }
+            }
+            if firstAddedId == nil && p.parentId == nil { firstAddedId = p.id }
+            config.pages.append(p)
+        }
+        if let fid = firstAddedId { selectedPageId = fid }
+        let msg = "Añadidas \(importedPages.count) páginas a tu espacio actual"
+        lastActionLog = msg
+        return msg
+    }
+
+    // MARK: - Automatic Timestamped Config Backups (~/Library/Application Support/Tacto/backups/)
+
+    @discardableResult
+    private static func writeBackupData(_ data: Data, into dir: URL, reason: String) -> URL? {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        let cleanReason = reason.replacingOccurrences(of: " ", with: "-").lowercased()
+        let fileURL = dir.appendingPathComponent("config-\(df.string(from: Date()))-\(cleanReason).json")
+        do {
+            try data.write(to: fileURL, options: .atomic)
+            // Keep latest 12 backups
+            if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) {
+                let jsons = files.filter { $0.pathExtension == "json" }.sorted { a, b in
+                    let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    return da > db
+                }
+                if jsons.count > 12 {
+                    for old in jsons.dropFirst(12) {
+                        try? FileManager.default.removeItem(at: old)
+                    }
+                }
+            }
+            return fileURL
+        } catch {
+            return nil
+        }
+    }
+
+    @discardableResult
+    public func createTimestampedBackup(reason: String = "manual") -> URL? {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted]
+        guard let data = try? enc.encode(config) else { return nil }
+        return Self.writeBackupData(data, into: backupsDirURL, reason: reason)
+    }
+
+    public func listBackups() -> [(url: URL, label: String, date: Date)] {
+        guard let files = try? FileManager.default.contentsOfDirectory(at: backupsDirURL, includingPropertiesForKeys: [.contentModificationDateKey]) else {
+            return []
+        }
+        let df = DateFormatter()
+        df.dateFormat = "dd/MM/yyyy HH:mm:ss"
+        return files
+            .filter { $0.pathExtension == "json" }
+            .compactMap { url -> (URL, String, Date)? in
+                let d = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+                let stem = url.deletingPathExtension().lastPathComponent
+                let reasonPart = stem.components(separatedBy: "-").suffix(2).joined(separator: "-")
+                return (url, "\(df.string(from: d)) · \(reasonPart)", d)
+            }
+            .sorted { $0.2 > $1.2 }
+    }
+
+    @discardableResult
+    public func restoreBackup(from url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url),
+              var restored = try? JSONDecoder().decode(AppConfig.self, from: data),
+              !restored.pages.isEmpty else {
+            return false
+        }
+        _ = createTimestampedBackup(reason: "before-restore")
+        recordUndoSnapshot(tag: "restoreBackup")
+        if restored.pairedDevices.isEmpty {
+            restored.pairedDevices = config.pairedDevices
+        }
+        config = restored
+        selectedPageId = config.pages.first?.id
+        lastActionLog = "✓ Copia de seguridad restaurada"
+        return true
+    }
+
+    // MARK: - 1-Click Privacy-Safe Exportable Diagnostics Report (Zero PINs, Zero Tokens, Zero Personal Paths/IPs)
+
+    public func generateDiagnosticsReport() -> String {
+        let osVer = ProcessInfo.processInfo.operatingSystemVersionString
+        let ver = GitHubUpdater.shared.currentVersion
+        let buildNum = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "4"
+        #if arch(arm64)
+        let arch = "arm64 (Apple Silicon)"
+        #else
+        let arch = "x86_64"
+        #endif
+
+        let rootPages = config.pages.filter { $0.parentId == nil }.count
+        let hiddenPages = config.pages.filter { $0.effectiveIsHidden }.count
+        let totalItems = config.pages.reduce(0) { $0 + $1.items.count }
+        let widgetTypes = Set(config.pages.flatMap { $0.items }.compactMap { $0.widget?.type.rawValue }).sorted().joined(separator: ", ")
+
+        let iso = ISO8601DateFormatter().string(from: Date())
+        let lines: [String] = [
+            "=== TACTO MACOS DIAGNOSTICS REPORT (PRIVACY-SAFE) ===",
+            "Generated: \(iso)",
+            "App Version: v\(ver) (build \(buildNum))",
+            "Architecture: \(arch)",
+            "macOS: \(osVer)",
+            "",
+            "[Server & Network Policy]",
+            "HTTP/WebSocket Running: \(serverRunning)",
+            "Primary Port: \(activePort) | Companion Port 7342: \(companionPortActive)",
+            "Network Firewall Scope: \(config.effectiveNetworkScope.rawValue)",
+            "Require 6-Digit Pairing PIN: \(config.requirePairingPin)",
+            "Paired Devices Count: \(config.pairedDevices.count) (tokens/IPs redacted)",
+            "Active Live WebSockets: \(activeWebSocketCount)",
+            "0% CPU Idle Sleep Active: \(isIdleSleeping)",
+            "Tailscale Detected: installed=\(liveState.tailscaleInstalled), connected=\(liveState.tailscaleConnected) (IP/DNS redacted)",
+            "",
+            "[macOS Permissions & Hardware Engines]",
+            "Accessibility (AXIsProcessTrusted): \(MacSystemEngine.shared.isAccessibilityTrusted(prompt: false))",
+            "ScreenCaptureKit Authorized: \(liveState.screenCaptureAuthorized)",
+            "Displays Connected: \(liveState.displayCount)",
+            "CoreMIDI Virtual Source ('Tacto Virtual MIDI'): ready=\(MacMIDIEngine.shared.isReady)",
+            "Calendar Auth: \(liveState.calendarAuthState) | Reminders Auth: \(liveState.remindersAuthState)",
+            "Dock Visibility Policy: \(config.effectiveDockMode)",
+            "Launch at Login: \(launchAtLoginEnabled)",
+            "",
+            "[Optional Local Modules (Credentials Redacted)]",
+            "OBS Studio: installed=\(liveState.obsInstalled), enabled=\(config.effectiveOBSEnabled), wsConnected=\(liveState.obsConnected), authFailed=\(liveState.obsAuthFailed)",
+            "Home Assistant: enabled=\(config.effectiveHAEnabled), configured=\(liveState.haConfigured), online=\(liveState.haOnline)",
+            "qBittorrent: installed=\(liveState.qbitInstalled), enabled=\(config.effectiveQBitEnabled), online=\(liveState.qbitOnline), webUIDisabledInIni=\(liveState.qbitWebUIDisabledInIni)",
+            "Plex Server: enabled=\(config.effectivePlexEnabled), online=\(liveState.plexOnline), tokenFound=\(liveState.plexTokenFound)",
+            "Spotify Running: \(liveState.spotifyRunning) | Apple Music Running: \(liveState.musicRunning) | Obsidian Installed: \(liveState.obsidianInstalled)",
+            "",
+            "[Workspace Layout Summary]",
+            "Active Theme: \(config.activeTheme.rawValue)",
+            "Global Pinned Column (Split Deck): \(config.effectivePinnedColumnEnabled)",
+            "Mirror Quality Mode: \(config.effectiveMirrorQualityMode)",
+            "Pages: \(config.pages.count) total (\(rootPages) root, \(hiddenPages) hidden) | Total Items: \(totalItems)",
+            "Active Widget Types: \(widgetTypes.isEmpty ? "none" : widgetTypes)",
+            "Backups Available: \(listBackups().count)",
+            "Last Action Status: \(lastActionLog)",
+            "====================================================="
+        ]
+        return lines.joined(separator: "\n")
     }
 }

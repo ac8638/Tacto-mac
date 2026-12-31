@@ -48,6 +48,31 @@ public struct TactoMain {
         }.resume()
         _ = sem.wait(timeout: .now() + 3)
 
+        // 1b. Verify standalone modular Web Client assets (/themes.css & /pad.js), CoreMIDI, Backups & Diagnostics
+        for assetPath in ["/themes.css", "/pad.js"] {
+            let assetURL = URL(string: "http://127.0.0.1:\(testPort)\(assetPath)")!
+            URLSession.shared.dataTask(with: assetURL) { data, resp, _ in
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                let sz = data?.count ?? 0
+                if code != 200 || sz < 1000 {
+                    print("SELF_TEST_FAIL: Modular asset \(assetPath) failed (\(code), \(sz) bytes)")
+                    passed = false
+                } else {
+                    print("SELF_TEST_OK: Modular asset \(assetPath) served (\(sz) bytes)")
+                }
+                sem.signal()
+            }.resume()
+            _ = sem.wait(timeout: .now() + 3)
+        }
+
+        let diag = store.generateDiagnosticsReport()
+        if !diag.contains("TACTO MACOS DIAGNOSTICS REPORT") || diag.contains(store.pairingPin) {
+            print("SELF_TEST_FAIL: Diagnostics report missing header or leaked PIN")
+            passed = false
+        } else {
+            print("SELF_TEST_OK: Privacy-safe diagnostics report verified (MIDI ready=\(MacMIDIEngine.shared.isReady))")
+        }
+
         // 2. Verify unauthorized /api/bootstrap returns 401 when PIN required
         let bootURL = URL(string: "http://127.0.0.1:\(testPort)/api/bootstrap")!
         URLSession.shared.dataTask(with: bootURL) { _, resp, _ in
@@ -110,12 +135,14 @@ public struct TactoMain {
     }
 }
 
-public final class TactoAppDelegate: NSObject, NSApplicationDelegate {
+public final class TactoAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    public static weak var shared: TactoAppDelegate?
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var studioWindow: NSWindow?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.shared = self
         // Start Local HTTP + WebSocket Server immediately
         PadWebServer.shared.start()
 
@@ -145,7 +172,12 @@ public final class TactoAppDelegate: NSObject, NSApplicationDelegate {
         )
 
         setupMainMenu()
-        openStudioWindow()
+        if AppStateStore.shared.config.effectiveDockMode == "menuBarOnly" && AppStateStore.shared.config.onboardingCompleted == true {
+            AppStateStore.shared.studioWindowVisible = false
+            NSApp.setActivationPolicy(.accessory)
+        } else {
+            openStudioWindow()
+        }
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -170,7 +202,31 @@ public final class TactoAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    public func applyDockVisibilityPolicy(studioOpen: Bool) {
+        let mode = AppStateStore.shared.config.effectiveDockMode
+        if mode == "menuBarOnly" {
+            NSApp.setActivationPolicy(.accessory)
+        } else if mode == "always" {
+            NSApp.setActivationPolicy(.regular)
+        } else {
+            // "whenStudioOpen" (default): visible in Dock while Tacto Studio is open; vanishes cleanly to Menu Bar on close!
+            NSApp.setActivationPolicy(studioOpen ? .regular : .accessory)
+        }
+    }
+
+    public func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow, closing === studioWindow else { return }
+        AppStateStore.shared.studioWindowVisible = false
+        DispatchQueue.main.async { [weak self] in
+            self?.applyDockVisibilityPolicy(studioOpen: false)
+        }
+    }
+
     public func openStudioWindow() {
+        AppStateStore.shared.studioWindowVisible = true
+        AppStateStore.shared.wakeTelemetryImmediately()
+        applyDockVisibilityPolicy(studioOpen: true)
+
         if let win = studioWindow {
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -178,11 +234,12 @@ public final class TactoAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1220, height: 780),
+            contentRect: NSRect(x: 0, y: 0, width: 1240, height: 790),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
+        win.delegate = self
         win.appearance = NSAppearance(named: .darkAqua)
         win.backgroundColor = NSColor(calibratedRed: 0.04, green: 0.04, blue: 0.04, alpha: 1.0)
         win.titlebarAppearsTransparent = true
@@ -207,11 +264,25 @@ public final class TactoAppDelegate: NSObject, NSApplicationDelegate {
 
         let editMenuItem = NSMenuItem()
         mainMenu.addItem(editMenuItem)
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let editMenu = NSMenu(title: "Edición")
+        let undoItem = NSMenuItem(title: "Deshacer", action: #selector(handleUndoMenu(_:)), keyEquivalent: "z")
+        undoItem.target = self
+        editMenu.addItem(undoItem)
+
+        let redoItem = NSMenuItem(title: "Rehacer", action: #selector(handleRedoMenu(_:)), keyEquivalent: "Z")
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
+        redoItem.target = self
+        editMenu.addItem(redoItem)
+
+        let dupItem = NSMenuItem(title: "Duplicar Elemento", action: #selector(handleDuplicateMenu(_:)), keyEquivalent: "d")
+        dupItem.target = self
+        editMenu.addItem(dupItem)
+
+        editMenu.addItem(NSMenuItem.separator())
+        editMenu.addItem(withTitle: "Cortar", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copiar", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Pegar", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Seleccionar Todo", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
 
         NSApp.mainMenu = mainMenu
@@ -219,5 +290,25 @@ public final class TactoAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openStudioFromMenu() {
         openStudioWindow()
+    }
+
+    @objc private func handleUndoMenu(_ sender: Any?) {
+        if let tv = studioWindow?.firstResponder as? NSTextView, tv.undoManager?.canUndo == true {
+            tv.undoManager?.undo()
+            return
+        }
+        AppStateStore.shared.undo()
+    }
+
+    @objc private func handleRedoMenu(_ sender: Any?) {
+        if let tv = studioWindow?.firstResponder as? NSTextView, tv.undoManager?.canRedo == true {
+            tv.undoManager?.redo()
+            return
+        }
+        AppStateStore.shared.redo()
+    }
+
+    @objc private func handleDuplicateMenu(_ sender: Any?) {
+        AppStateStore.shared.duplicateSelectedItem()
     }
 }

@@ -4,9 +4,9 @@ import UniformTypeIdentifiers
 
 public enum StudioTab: String, CaseIterable, Identifiable {
     case editor = "01 · EDITOR DE PANEL"
-    case themes = "02 · TEMAS (10)"
-    case libraries = "03 · LIBRERÍAS (28)"
-    case settings = "04 · PRO Y SEGURIDAD"
+    case themes = "02 · TEMAS (13 + A MEDIDA)"
+    case libraries = "03 · PLANTILLAS"
+    case settings = "04 · CONEXIÓN Y AJUSTES"
 
     public var id: String { rawValue }
 
@@ -15,12 +15,12 @@ public enum StudioTab: String, CaseIterable, Identifiable {
         case .editor:
             return TactoL10n.tr(lang, es: "01 · EDITOR DE PANEL", en: "01 · DECK EDITOR", fr: "01 · ÉDITEUR", de: "01 · DECK-EDITOR", pt: "01 · EDITOR DE PAINEL")
         case .themes:
-            return TactoL10n.tr(lang, es: "02 · TEMAS (13)", en: "02 · THEMES (13)", fr: "02 · THÈMES (13)", de: "02 · THEMEN (13)", pt: "02 · TEMAS (13)")
+            return TactoL10n.tr(lang, es: "02 · TEMAS (13 + A MEDIDA)", en: "02 · THEMES (13 + CUSTOM)", fr: "02 · THÈMES (13 + PERSO)", de: "02 · THEMEN (13 + EIGENES)", pt: "02 · TEMAS (13 + PRÓPRIO)")
         case .libraries:
             let n = LibrariesAndDefaults.allLibraries.count
-            return TactoL10n.tr(lang, es: "03 · LIBRERÍAS (\(n))", en: "03 · LIBRARIES (\(n))", fr: "03 · BIBLIOTHÈQUES (\(n))", de: "03 · BIBLIOTHEKEN (\(n))", pt: "03 · BIBLIOTECAS (\(n))")
+            return TactoL10n.tr(lang, es: "03 · PLANTILLAS (\(n))", en: "03 · TEMPLATES (\(n))", fr: "03 · MODÈLES (\(n))", de: "03 · VORLAGEN (\(n))", pt: "03 · MODELOS (\(n))")
         case .settings:
-            return TactoL10n.tr(lang, es: "04 · PRO Y SEGURIDAD", en: "04 · PRO & SECURITY", fr: "04 · PRO & SÉCURITÉ", de: "04 · PRO & SICHERHEIT", pt: "04 · PRO E SEGURANÇA")
+            return TactoL10n.tr(lang, es: "04 · CONEXIÓN Y AJUSTES", en: "04 · CONNECT & SETTINGS", fr: "04 · CONNEXION & RÉGLAGES", de: "04 · VERBINDUNG & OPTIONEN", pt: "04 · CONEXÃO E AJUSTES")
         }
     }
 }
@@ -34,6 +34,13 @@ public final class StudioUIState: ObservableObject {
     @Published public var iconSearchQuery: String = ""
     @Published public var citySearchDraft: String = ""
     @Published public var citySearchStatus: String = ""
+    @Published public var showOnboardingWizard: Bool = false
+    @Published public var onboardingStep: Int = 1
+    @Published public var showURLImportBar: Bool = false
+    @Published public var importURLDraft: String = ""
+    @Published public var importURLStatus: String = ""
+    @Published public var isFetchingProfileURL: Bool = false
+    @Published public var pendingImportPreview: ProfileImportPreview? = nil
     public init() {}
 }
 
@@ -76,11 +83,25 @@ public struct StudioEditorView: View {
                     visualPairingAndSettingsTab
                 }
             }
+
+            if ui.showOnboardingWizard {
+                onboardingWizardOverlay
+            }
+
+            if let preview = ui.pendingImportPreview {
+                profileImportPreviewOverlay(preview: preview)
+            }
         }
         .frame(minWidth: 1120, minHeight: 720)
         .preferredColorScheme(.dark)
         .onAppear {
             refreshSystemLists()
+            if !CommandLine.arguments.contains("--self-test")
+                && store.config.onboardingCompleted != true
+                && store.config.pairedDevices.isEmpty {
+                ui.onboardingStep = 1
+                ui.showOnboardingWizard = true
+            }
         }
     }
 
@@ -150,11 +171,13 @@ public struct StudioEditorView: View {
                                     .shadow(color: signalCol, radius: 4)
                             }
                             Text(tab.localizedTitle(for: store.config.effectiveLanguage))
-                                .font(.system(size: 11, weight: isOn ? .bold : .medium, design: .monospaced))
-                                .tracking(0.8)
+                                .font(.system(size: 10.5, weight: isOn ? .bold : .medium, design: .monospaced))
+                                .tracking(0.5)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .foregroundColor(isOn ? boneCol : ashCol)
-                        .padding(.horizontal, 13)
+                        .padding(.horizontal, 10)
                         .frame(height: 32)
                         .background(isOn ? graphiteBg : Color.clear)
                         .clipShape(Capsule())
@@ -274,7 +297,7 @@ public struct StudioEditorView: View {
                         let _ = store.addBlankPage(name: "Sub-Carpeta", icon: "📁", parentId: store.selectedPageId)
                     }
                 }
-                industrialSmallButton(title: "Importar Librería Pro (27) →", icon: "sparkles", accent: true) {
+                industrialSmallButton(title: "Catálogo Plantillas (\(LibrariesAndDefaults.allLibraries.count)) →", icon: "square.grid.2x2", accent: true) {
                     ui.activeTab = .libraries
                 }
             }
@@ -386,24 +409,26 @@ public struct StudioEditorView: View {
         VStack(spacing: 12) {
             if let page = store.page(for: store.selectedPageId) {
                 // Floating Page Dimension & Quick Preset Bar
-                HStack(spacing: 12) {
-                    HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    HStack(spacing: 5) {
                         Text("PÁGINA:")
                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                             .foregroundColor(ashCol)
+                            .lineLimit(1)
+                            .fixedSize()
                         TextField("Nombre", text: Binding(
                             get: { page.name },
                             set: { v in var p = page; p.name = v; store.updatePage(p) }
                         ))
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12.5, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(boneCol)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(carbonBg)
                         .cornerRadius(7)
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(lineCol, lineWidth: 1))
-                        .frame(width: 125)
+                        .frame(width: 104)
                     }
 
                     // Auto-Profile App Picker per Page (Supports Single or Multi-App + 1-Click Export Single Page!)
@@ -499,7 +524,81 @@ public struct StudioEditorView: View {
                         .padding(.horizontal, 7).padding(.vertical, 4)
                         .background(carbonBg).cornerRadius(6)
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(lineCol, lineWidth: 1))
+                        .fixedSize()
                     }
+                    .fixedSize()
+
+                    // Undo (⌘Z), Redo (⇧⌘Z), Duplicate (⌘D) & Global Pinned Split-Deck Toggle
+                    HStack(spacing: 5) {
+                        Button(action: { store.undo() }) {
+                            Image(systemName: "arrow.uturn.backward")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(store.canUndo ? boneCol : smokeCol)
+                                .frame(width: 26, height: 24)
+                                .background(carbonBg)
+                                .cornerRadius(6)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(lineCol, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!store.canUndo)
+                        .help("Deshacer (⌘Z)")
+
+                        Button(action: { store.redo() }) {
+                            Image(systemName: "arrow.uturn.forward")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(store.canRedo ? boneCol : smokeCol)
+                                .frame(width: 26, height: 24)
+                                .background(carbonBg)
+                                .cornerRadius(6)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(lineCol, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!store.canRedo)
+                        .help("Rehacer (⇧⌘Z)")
+
+                        Button(action: { store.duplicateSelectedItem() }) {
+                            HStack(spacing: 3) {
+                                Image(systemName: "plus.square.on.square")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text("Dup")
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(store.selectedItemId != nil ? boneCol : smokeCol)
+                            .padding(.horizontal, 7)
+                            .frame(height: 24)
+                            .background(carbonBg)
+                            .cornerRadius(6)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(lineCol, lineWidth: 1))
+                            .fixedSize()
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.selectedItemId == nil)
+                        .help("Duplicar tecla o widget seleccionado (⌘D)")
+
+                        Button(action: {
+                            store.config.effectivePinnedColumnEnabled.toggle()
+                        }) {
+                            let pinOn = store.config.effectivePinnedColumnEnabled
+                            HStack(spacing: 4) {
+                                Image(systemName: pinOn ? "pin.fill" : "pin")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                Text("Fija")
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(pinOn ? voidBg : boneCol)
+                            .padding(.horizontal, 8)
+                            .frame(height: 24)
+                            .background(pinOn ? Color(hex: "#2EE6D6") : carbonBg)
+                            .cornerRadius(6)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(pinOn ? Color(hex: "#2EE6D6") : lineCol, lineWidth: 1))
+                            .fixedSize()
+                        }
+                        .buttonStyle(.plain)
+                        .help("Columna Fija Global (Split Deck): mantiene Micro, Salida Audio y Play fijos a la izquierda aunque cambies de página")
+                    }
+                    .fixedSize()
 
                     Spacer()
 
@@ -608,11 +707,14 @@ public struct StudioEditorView: View {
         let padX: CGFloat = 12
         let topBarH: CGFloat = 20
         let bottomBarH: CGFloat = 22
-        let gridW = max(160, screenSize.width - padX * 2)
+        let totalInnerW = max(160, screenSize.width - padX * 2)
         let gridH = max(120, screenSize.height - topBarH - bottomBarH - 12)
+        let hasPinnedCol = store.config.effectivePinnedColumnEnabled
+        let gap: CGFloat = 8
+        let pinnedW: CGFloat = hasPinnedCol ? min(82, totalInnerW * 0.165) : 0
+        let gridW = hasPinnedCol ? max(120, totalInnerW - pinnedW - gap - 4) : totalInnerW
         let cols = CGFloat(max(1, page.columns))
         let rows = CGFloat(max(1, page.rows))
-        let gap: CGFloat = 8
         let cellW = (gridW - gap * (cols - 1)) / cols
         let cellH = (gridH - gap * (rows - 1)) / rows
 
@@ -653,42 +755,91 @@ public struct StudioEditorView: View {
                 .frame(height: topBarH)
                 .padding(.horizontal, padX)
 
-                // Interactive Grid Area
-                ZStack(alignment: .topLeading) {
-                    // Empty Cell Targets (Click to Add + Drop Target to Move!)
-                    ForEach(0..<page.rows, id: \.self) { r in
-                        ForEach(0..<page.columns, id: \.self) { c in
-                            if store.isCellOccupied(in: page, col: c, row: r) == nil {
-                                emptySlotTarget(page: page, col: c, row: r, colors: colors)
-                                    .frame(width: cellW, height: cellH)
-                                    .offset(x: CGFloat(c) * (cellW + gap), y: CGFloat(r) * (cellH + gap))
+                // Interactive Grid Area (+ Optional Global Pinned Split-Deck Column)
+                HStack(spacing: gap) {
+                    if hasPinnedCol {
+                        VStack(spacing: 6) {
+                            ForEach(Array(store.config.effectivePinnedItems.prefix(3).enumerated()), id: \.offset) { pIdx, pItem in
+                                VStack(spacing: 3) {
+                                    HStack {
+                                        Text("📌")
+                                            .font(.system(size: 7))
+                                        Spacer()
+                                        Text(pItem.subtitle)
+                                            .font(.system(size: 6.5, weight: .bold, design: .monospaced))
+                                            .opacity(0.6)
+                                    }
+                                    Spacer(minLength: 0)
+                                    if let sf = LibrariesAndDefaults.sfSymbolName(for: pItem.icon) {
+                                        Image(systemName: sf)
+                                            .font(.system(size: 16, weight: .bold))
+                                    } else {
+                                        Text(pItem.icon)
+                                            .font(.system(size: 16))
+                                    }
+                                    Spacer(minLength: 0)
+                                    Text(pItem.label)
+                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                        .lineLimit(1)
+                                }
+                                .foregroundColor(colors.text)
+                                .padding(7)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(colors.key.opacity(0.92))
+                                .cornerRadius(11)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 11)
+                                        .stroke(Color(hex: "#2EE6D6").opacity(0.45), lineWidth: 1)
+                                )
+                            }
+                        }
+                        .frame(width: pinnedW, height: gridH)
+
+                        Rectangle()
+                            .fill(colors.text.opacity(0.14))
+                            .frame(width: 1, height: gridH - 12)
+                    }
+
+                    ZStack(alignment: .topLeading) {
+                        // Empty Cell Targets (Click to Add + Drop Target to Move!)
+                        ForEach(0..<page.rows, id: \.self) { r in
+                            ForEach(0..<page.columns, id: \.self) { c in
+                                if store.isCellOccupied(in: page, col: c, row: r) == nil {
+                                    emptySlotTarget(page: page, col: c, row: r, colors: colors)
+                                        .frame(width: cellW, height: cellH)
+                                        .offset(x: CGFloat(c) * (cellW + gap), y: CGFloat(r) * (cellH + gap))
+                                        .onDrop(of: [.text], isTargeted: nil) { _ in
+                                            moveDraggedItem(in: page, toCol: c, toRow: r)
+                                        }
+                                }
+                            }
+                        }
+
+                        // Live Visual Tiles (Supports Drag-to-Move AND Drag-onto-Tile to Swap!)
+                        ForEach(Array(page.items.enumerated()), id: \.element.id) { index, item in
+                            if item.col < page.columns && item.row < page.rows {
+                                let cs = CGFloat(max(1, min(page.columns - item.col, item.colSpan)))
+                                let rs = CGFloat(max(1, min(page.rows - item.row, item.rowSpan)))
+                                let w = cs * cellW + (cs - 1) * gap
+                                let h = rs * cellH + (rs - 1) * gap
+                                let isSelected = store.selectedItemId == item.id
+
+                                liveVisualTile(page: page, item: item, index: index, theme: theme, isSelected: isSelected, colors: colors)
+                                    .frame(width: w, height: h)
+                                    .offset(x: CGFloat(item.col) * (cellW + gap), y: CGFloat(item.row) * (cellH + gap))
+                                    .onDrag {
+                                        ui.draggedItemId = item.id
+                                        return NSItemProvider(object: item.id.uuidString as NSString)
+                                    }
                                     .onDrop(of: [.text], isTargeted: nil) { _ in
-                                        moveDraggedItem(in: page, toCol: c, toRow: r)
+                                        moveDraggedItem(in: page, toCol: item.col, toRow: item.row)
                                     }
                             }
                         }
                     }
-
-                    // Live Visual Tiles
-                    ForEach(Array(page.items.enumerated()), id: \.element.id) { index, item in
-                        if item.col < page.columns && item.row < page.rows {
-                            let cs = CGFloat(max(1, min(page.columns - item.col, item.colSpan)))
-                            let rs = CGFloat(max(1, min(page.rows - item.row, item.rowSpan)))
-                            let w = cs * cellW + (cs - 1) * gap
-                            let h = rs * cellH + (rs - 1) * gap
-                            let isSelected = store.selectedItemId == item.id
-
-                            liveVisualTile(page: page, item: item, index: index, theme: theme, isSelected: isSelected, colors: colors)
-                                .frame(width: w, height: h)
-                                .offset(x: CGFloat(item.col) * (cellW + gap), y: CGFloat(item.row) * (cellH + gap))
-                                .onDrag {
-                                    ui.draggedItemId = item.id
-                                    return NSItemProvider(object: item.id.uuidString as NSString)
-                                }
-                        }
-                    }
+                    .frame(width: gridW, height: gridH, alignment: .topLeading)
                 }
-                .frame(width: gridW, height: gridH, alignment: .topLeading)
+                .frame(width: totalInnerW, height: gridH)
 
                 // Bottom Page Dots Bar inside iPad Screen
                 HStack(spacing: 5) {
@@ -864,14 +1015,16 @@ public struct StudioEditorView: View {
                         .opacity(0.58)
 
                         Spacer()
-                        HStack(spacing: 7) {
+                        HStack(spacing: 6) {
                             Circle()
-                                .fill(micLive ? signalCol : Color.clear)
-                                .frame(width: 11, height: 11)
-                                .overlay(Circle().stroke(micLive ? signalCol : tileColors.fg.opacity(0.45), lineWidth: 2))
-                                .shadow(color: micLive ? signalCol : .clear, radius: 5)
-                            Text(micLive ? "ABIERTO" : "CERRADO")
-                                .font(.system(size: 16, weight: .heavy, design: .monospaced))
+                                .fill(micLive ? Color(hex: "#3DDC84") : signalCol)
+                                .frame(width: 10, height: 10)
+                                .overlay(Circle().stroke(micLive ? Color(hex: "#3DDC84") : signalCol, lineWidth: 2))
+                                .shadow(color: micLive ? Color(hex: "#3DDC84") : signalCol, radius: 5)
+                            Text(micLive ? "ABIERTO" : "SILENCIADO")
+                                .font(.system(size: 14.5, weight: .heavy, design: .monospaced))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.62)
                         }
                         Spacer()
                         Text(micLive ? "Silenciar" : "Activar")
@@ -1686,6 +1839,70 @@ public struct StudioEditorView: View {
             .foregroundColor(fg)
             .padding(10)
 
+        case .runningApps:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("APPS ABIERTAS MAC")
+                    Spacer()
+                    Text("\(store.liveState.runningApps.count) ACTIVAS")
+                        .foregroundColor(Color(hex: "#2EE6D6"))
+                }
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                Spacer()
+                HStack(spacing: 6) {
+                    ForEach(store.liveState.runningApps.prefix(5)) { ra in
+                        VStack(spacing: 2) {
+                            if let png = MacSystemEngine.shared.appIconPNGData(forPath: ra.path),
+                               let nsImg = NSImage(data: png) {
+                                Image(nsImage: nsImg)
+                                    .resizable()
+                                    .frame(width: 24, height: 24)
+                                    .cornerRadius(5)
+                            } else {
+                                RoundedRectangle(cornerRadius: 5).fill(fg.opacity(0.15)).frame(width: 24, height: 24)
+                            }
+                            Text(ra.name)
+                                .font(.system(size: 7.5, weight: ra.isActive ? .bold : .regular))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                Spacer()
+                Text("Toca = Enfocar · Mantener = Ocultar/Cerrar")
+                    .font(.system(size: 7.5, design: .monospaced))
+                    .opacity(0.65)
+            }
+            .foregroundColor(fg)
+            .padding(10)
+
+        case .midiFaderBank:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("TACTO VIRTUAL MIDI")
+                    Spacer()
+                    Text(store.liveState.midiReady ? "● COREMIDI ON" : "INIT")
+                        .foregroundColor(Color(hex: "#3DDC84"))
+                }
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                Spacer()
+                HStack(spacing: 6) {
+                    ForEach(["CC1", "CC7", "CC11", "CC74"], id: \.self) { cc in
+                        VStack(spacing: 3) {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Color(hex: "#0A84FF").opacity(0.75))
+                                .frame(height: 26)
+                            Text(cc)
+                                .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                Spacer()
+            }
+            .foregroundColor(fg)
+            .padding(10)
+
         default:
             VStack(alignment: .leading, spacing: 4) {
                 Text(w.type.displayName.uppercased())
@@ -1786,30 +2003,18 @@ public struct StudioEditorView: View {
         case .obsControl: return "OBS"
         case .homeAssistant: return "CASA"
         case .quickNote: return "NOTA"
+        case .midiMessage: return "MIDI"
         default: return "MACRO"
         }
     }
 
     private func moveDraggedItem(in page: PadPage, toCol col: Int, toRow row: Int) -> Bool {
-        guard let draggedId = ui.draggedItemId,
-              let idx = page.items.firstIndex(where: { $0.id == draggedId }) else { return false }
-        var updated = page
-        let cs = min(updated.items[idx].colSpan, max(1, page.columns - col))
-        let rs = min(updated.items[idx].rowSpan, max(1, page.rows - row))
-        // Ensure target span doesn't collide with other items
-        for r in row..<(row + rs) {
-            for c in col..<(col + cs) {
-                if store.isCellOccupied(in: page, col: c, row: r, ignoringItemId: draggedId) != nil {
-                    return false
-                }
-            }
+        guard let draggedId = ui.draggedItemId else { return false }
+        if draggedId == store.isCellOccupied(in: page, col: col, row: row)?.id {
+            ui.draggedItemId = nil
+            return false
         }
-        updated.items[idx].col = col
-        updated.items[idx].row = row
-        updated.items[idx].colSpan = cs
-        updated.items[idx].rowSpan = rs
-        store.updatePage(updated)
-        store.selectedItemId = draggedId
+        store.moveOrSwapItem(pageId: page.id, draggedId: draggedId, targetCol: col, targetRow: row)
         ui.draggedItemId = nil
         return true
     }
@@ -1829,7 +2034,20 @@ public struct StudioEditorView: View {
                             .foregroundColor(signalCol)
                         Spacer()
                         Button(action: {
-                            var p = page; p.items.remove(at: idx); store.updatePage(p); store.selectedItemId = nil
+                            _ = store.duplicateItem(pageId: page.id, itemId: item.id)
+                        }) {
+                            HStack(spacing: 3) {
+                                Image(systemName: "plus.square.on.square")
+                                Text("Duplicar")
+                            }
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundColor(Color(hex: "#2EE6D6"))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 8)
+
+                        Button(action: {
+                            var p = page; p.items.remove(at: idx); store.updatePage(p, undoTag: "delete"); store.selectedItemId = nil
                         }) {
                             HStack(spacing: 4) {
                                 Image(systemName: "trash")
@@ -2190,6 +2408,41 @@ public struct StudioEditorView: View {
                         ))
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11))
+                    case .midiMessage:
+                        Picker("Mensaje MIDI", selection: Binding(
+                            get: { act.midiKind },
+                            set: { v in updateItem(in: page, at: idx) { var a = act; a.midiKind = v; $0.action = a } }
+                        )) {
+                            Text("🎹 Disparar Nota MIDI (Note On/Off)").tag("note")
+                            Text("🎛️ Enviar Control Change (CC)").tag("cc")
+                        }
+                        HStack(spacing: 8) {
+                            Stepper("Canal \(act.midiChannel)", value: Binding(
+                                get: { act.midiChannel },
+                                set: { v in updateItem(in: page, at: idx) { var a = act; a.midiChannel = v; $0.action = a } }
+                            ), in: 1...16)
+                            Stepper("\(act.midiKind == "note" ? "Nota" : "CC") \(act.midiNumber)", value: Binding(
+                                get: { act.midiNumber },
+                                set: { v in
+                                    updateItem(in: page, at: idx) {
+                                        var a = act; a.midiNumber = v; $0.action = a
+                                        $0.subtitle = act.midiKind == "note" ? "NOTA \(v)" : "CC \(v)"
+                                    }
+                                }
+                            ), in: 0...127)
+                        }
+                        .font(.system(size: 11, design: .monospaced))
+                        HStack {
+                            Text(act.midiKind == "note" ? "Velocidad: \(act.midiValue)" : "Valor CC: \(act.midiValue)")
+                                .font(.system(size: 11, design: .monospaced))
+                            Slider(value: Binding(
+                                get: { Double(act.midiValue) },
+                                set: { v in updateItem(in: page, at: idx) { var a = act; a.midiValue = Int(v); $0.action = a } }
+                            ), in: 0...127)
+                        }
+                        Text("Puerto virtual nativo activo: «Tacto Virtual MIDI» (detectado al instante en Logic Pro, Ableton, GarageBand y DJ apps).")
+                            .font(.system(size: 10))
+                            .foregroundColor(Color(hex: "#3DDC84"))
                     case .httpWebhook:
                         HStack(spacing: 6) {
                             Picker("Método", selection: Binding(
@@ -2664,7 +2917,7 @@ public struct StudioEditorView: View {
                     Stepper("Descanso: \(w.pomodoroBreakMinutes) min", value: Binding(get: { w.pomodoroBreakMinutes }, set: { m in updateItem(in: page, at: idx) { var nw = w; nw.pomodoroBreakMinutes = m; $0.widget = nw } }), in: 1...30)
                 case .photoSlideshow:
                     Button("Elegir Carpeta de Fotos del Mac...") { pickSlideshowFolder() }
-                case .rotaryDial:
+                    case .rotaryDial:
                     Picker("Función del Dial", selection: Binding(
                         get: { w.effectiveDialMode },
                         set: { v in updateItem(in: page, at: idx) { var nw = w; nw.effectiveDialMode = v; $0.widget = nw } }
@@ -2674,6 +2927,7 @@ public struct StudioEditorView: View {
                         Text("Volumen Maestro").tag("volume")
                         Text("Fotograma ← / → (Vídeo)").tag("scrub")
                         Text("Scroll Vertical Suave").tag("scroll")
+                        Text("🎹 Modulación CoreMIDI (CC 1)").tag("midi")
                         Text("Atajo Personalizado Izq/Der").tag("custom")
                     }
                     Picker("App Destino", selection: Binding(
@@ -2749,10 +3003,18 @@ public struct StudioEditorView: View {
                     }
                 case .qbittorrent:
                     Text(store.liveState.qbitOnline
-                         ? (store.liveState.qbitAuthRequired ? "⚠️ qBittorrent pide usuario/contraseña (configúralo en pestaña 04 · PRO Y VINCULAR)" : "✓ Conectado a qBittorrent (\(store.config.effectiveQBitURL))")
+                         ? (store.liveState.qbitAuthRequired ? "⚠️ qBittorrent pide usuario/contraseña (configúralo en pestaña 04 · CONEXIÓN Y AJUSTES)" : "✓ Conectado a qBittorrent (\(store.config.effectiveQBitURL))")
                          : "qBittorrent WebUI en \(store.config.effectiveQBitURL)")
                         .font(.system(size: 11))
                         .foregroundColor(store.liveState.qbitAuthRequired ? signalCol : ashCol)
+                case .runningApps:
+                    Text("Muestra automáticamente las apps abiertas en macOS (\(store.liveState.runningApps.count) ahora mismo). Toca un icono para traerla al frente o mantén pulsado 0,6 s para ocultarla.")
+                        .font(.system(size: 11))
+                        .foregroundColor(ashCol)
+                case .midiFaderBank:
+                    Text("Puerto virtual CoreMIDI «Tacto Virtual MIDI» listo (\(store.liveState.midiReady ? "Activo ✓" : "Iniciando")). Incluye 4 faders continuos CC (1, 7, 11, 74) y botones de disparo MIDI.")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(hex: "#3DDC84"))
                 case .plexNowPlaying:
                     Text(store.liveState.plexOnline
                          ? "✓ Conectado a Plex Server (\(store.liveState.plexLibraryCount) bibliotecas)"
@@ -2768,22 +3030,36 @@ public struct StudioEditorView: View {
         }
     }
 
-    // MARK: - TAB 02: Illustrated 10-Theme Showcase Gallery + Custom Theme Builder
+    // MARK: - TAB 02: Illustrated 13-Theme Showcase Gallery + 100% Configurable Custom Theme Builder
 
     private var illustratedThemesGalleryTab: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("[02] ● TODOS LOS TEMAS DESBLOQUEADOS")
+                        Text("[02] ● 13 ESTÉTICAS DE SERIE + CONSTRUCTOR 100 % A MEDIDA")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .tracking(1.5)
                             .foregroundColor(signalCol)
-                        Text("Trece caras. De Cupertino a curvas orgánicas.")
+                        Text("Trece estilos listos o diseña el tuyo al milímetro.")
                             .font(.system(size: 32, weight: .heavy))
                             .foregroundColor(boneCol)
                     }
                     Spacer()
+                    Button(action: { store.config.activeTheme = .custom }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "slider.horizontal.3")
+                            Text(store.config.activeTheme == .custom ? "● Tema a Medida Activo" : "Usar Constructor 100 % Configurable")
+                        }
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(store.config.activeTheme == .custom ? voidBg : boneCol)
+                        .padding(.horizontal, 14)
+                        .frame(height: 34)
+                        .background(store.config.activeTheme == .custom ? Color(hex: "#2EE6D6") : carbonBg)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color(hex: "#2EE6D6").opacity(0.6), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 20)], spacing: 24) {
@@ -2804,7 +3080,7 @@ public struct StudioEditorView: View {
                                     .font(.system(size: 17, weight: .bold))
                                     .foregroundColor(boneCol)
                                 Spacer()
-                                Text(active ? "● ACTIVO" : "DESBLOQUEADO")
+                                Text(active ? "● ACTIVO" : "APLICAR")
                                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                     .tracking(1.1)
                                     .foregroundColor(active ? signalCol : ashCol)
@@ -2825,8 +3101,8 @@ public struct StudioEditorView: View {
                     }
                 }
 
-                // Custom Theme Builder Card
-                carbonCard(title: "CONSTRUCTOR DE TEMA PERSONALIZADO (COLORES, BORDES, ESQUINAS Y LOGO)") {
+                // 100% Configurable Custom Theme Builder Card
+                carbonCard(title: "🎨 CONSTRUCTOR DE TEMA 100 % CONFIGURABLE (COLORES, TIPOGRAFÍA, CURVATURA, GROSOR, SOMBRA Y LOGO)") {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 18) {
                             HexColorField(title: "Fondo 1", hex: $store.config.customTheme.backgroundColor)
@@ -2837,7 +3113,7 @@ public struct StudioEditorView: View {
                             HexColorField(title: "Acento", hex: $store.config.customTheme.accentColor)
                         }
 
-                        HStack(spacing: 22) {
+                        HStack(spacing: 18) {
                             Picker("Fuente", selection: $store.config.customTheme.fontFamily) {
                                 Text("Hanken Sans").tag("system-ui")
                                 Text("JetBrains Mono").tag("'JetBrains Mono', monospace")
@@ -2845,17 +3121,27 @@ public struct StudioEditorView: View {
                                 Text("Barlow Condensed").tag("'Barlow Condensed', sans-serif")
                                 Text("Editorial Serif").tag("Georgia, serif")
                             }
-                            .frame(width: 220)
+                            .frame(width: 210)
 
                             VStack(alignment: .leading) {
-                                Text("Esquinas: \(store.config.customTheme.cornerRadius)px")
+                                Text("Radio esquinas: \(store.config.customTheme.cornerRadius)px")
                                     .font(.system(size: 11, design: .monospaced))
-                                Slider(value: Binding(get: { Double(store.config.customTheme.cornerRadius) }, set: { store.config.customTheme.cornerRadius = Int($0) }), in: 0...32)
+                                Slider(value: Binding(get: { Double(store.config.customTheme.cornerRadius) }, set: { store.config.customTheme.cornerRadius = Int($0) }), in: 0...48)
                             }
                             VStack(alignment: .leading) {
                                 Text("Separación: \(store.config.customTheme.keyGap)px")
                                     .font(.system(size: 11, design: .monospaced))
                                 Slider(value: Binding(get: { Double(store.config.customTheme.keyGap) }, set: { store.config.customTheme.keyGap = Int($0) }), in: 4...26)
+                            }
+                            VStack(alignment: .leading) {
+                                Text("Borde: \(store.config.customTheme.borderWidth)px")
+                                    .font(.system(size: 11, design: .monospaced))
+                                Slider(value: Binding(get: { Double(store.config.customTheme.borderWidth) }, set: { store.config.customTheme.borderWidth = Int($0) }), in: 0...4)
+                            }
+                            VStack(alignment: .leading) {
+                                Text("Sombra: \(Int(round(store.config.customTheme.shadowIntensity * 100)))%")
+                                    .font(.system(size: 11, design: .monospaced))
+                                Slider(value: $store.config.customTheme.shadowIntensity, in: 0...1.0)
                             }
                         }
 
@@ -2869,7 +3155,7 @@ public struct StudioEditorView: View {
                             }
                             Spacer()
                             Button(action: { store.config.activeTheme = .custom }) {
-                                Text("Activar Tema Personalizado →")
+                                Text("Activar Tema a Medida →")
                                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                                     .foregroundColor(voidBg)
                                     .padding(.horizontal, 16)
@@ -2886,17 +3172,17 @@ public struct StudioEditorView: View {
         }
     }
 
-    // MARK: - TAB 03: Visual Pro Shortcut Libraries
+    // MARK: - TAB 03: Ready-Made Page Templates Catalog
 
     private var visualLibrariesGalleryTab: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("[03] ● \(LibrariesAndDefaults.allLibraries.count) LIBRERÍAS PROFESIONALES INCLUIDAS")
+                    Text("[03] ● CATÁLOGO DE \(LibrariesAndDefaults.allLibraries.count) PLANTILLAS LISTAS PARA AÑADIR")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .tracking(1.5)
                         .foregroundColor(signalCol)
-                    Text("OBS Studio, Home Assistant, Agenda, AirPods, PhotoCraft y más.")
+                    Text("OBS Studio, CoreMIDI, Apps Abiertas, Domótica, Navegación Web y más.")
                         .font(.system(size: 30, weight: .heavy))
                         .foregroundColor(boneCol)
                 }
@@ -2977,36 +3263,67 @@ public struct StudioEditorView: View {
         }
     }
 
-    // MARK: - TAB 04: Pro Features Checklist + Visual 3-Step Pairing, Connected iPads & Backup
+    // MARK: - TAB 04: Connection, Pairing, Integrations, Security, Backups & Diagnostics
 
     private var visualPairingAndSettingsTab: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                carbonCard(title: "[★ TODAS LAS FUNCIONES DE «HAZTE PRO» ACTIVADAS DE SERIE]") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 10)], spacing: 10) {
-                        ForEach([
-                            ("✓ 10 Temas Tacto + Tema Propio", "Obsidiana, Terracota, Neón K, Telemetría, Atelier, Fósforo, Tablero Mecánico, Válvula, Horizonte, Analógico 80"),
-                            ("✓ Clima Real Geolocalizado", "Auto-detección de ciudad + buscador mundial, iconos y Máx/Mín en vivo"),
-                            ("✓ Botones Sí/No con Luz", "Interruptores con estado ON/OFF, Mantener Despierto (Caffeinate), Concentración"),
-                            ("✓ Tus Imágenes y Logos", "Sube cualquier PNG/JPG/Logo propio en cualquier botón individual"),
-                            ("✓ Medidor de Nivel (VU)", "Barras VU de audio en vivo (verde/ámbar/rojo) + control de micro"),
-                            ("✓ Reproductor Pro + Salto", "Carátula real de Spotify y toque en la barra para saltar posición de canción"),
-                            ("✓ 17 Librerías Pro", "Zoom, Meet, Teams, Loom, Slack, VS Code, Photoshop v1.10, Lightroom, Resolve..."),
-                            ("✓ Páginas y Carpetas ∞", "Páginas ilimitadas, carpetas dentro de carpetas, Numpad temático y elección de navegador")
-                        ], id: \.0) { feat in
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(feat.0)
-                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                // Top Pairing Strip ([01] QR + [02] 6-Digit PIN right at the top!)
+                HStack(spacing: 16) {
+                    carbonCard(title: "[01] ESCANEA O ABRE EN CUALQUIER NAVEGADOR WEB") {
+                        HStack(spacing: 14) {
+                            if let qr = store.generateQRCodeImage(for: store.primaryPadURLString()) {
+                                Image(nsImage: qr)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .frame(width: 96, height: 96)
+                                    .padding(6)
+                                    .background(boneCol)
+                                    .cornerRadius(10)
+                            }
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(store.primaryPadURLString())
+                                    .font(.system(size: 14, weight: .bold, design: .monospaced))
                                     .foregroundColor(boneCol)
-                                Text(feat.1)
-                                    .font(.system(size: 11))
+                                Text(store.bonjourPadURLString())
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundColor(ashCol)
+                                Text("Compatible vía web con iPad, iPhone, Android, Windows o Linux sin instalar apps cliente.")
+                                    .font(.system(size: 11.5))
                                     .foregroundColor(ashCol)
                             }
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(voidBg)
-                            .cornerRadius(9)
-                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(lineCol, lineWidth: 1))
+                        }
+                    }
+
+                    carbonCard(title: "[02] CÓDIGO ÚNICO DE 6 DÍGITOS") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            let digits = Array(store.pairingPin)
+                            HStack(spacing: 6) {
+                                ForEach(0..<6, id: \.self) { i in
+                                    if i == 3 { Spacer().frame(width: 8) }
+                                    Text(i < digits.count ? String(digits[i]) : "0")
+                                        .font(.system(size: 28, weight: .heavy, design: .monospaced))
+                                        .foregroundColor(boneCol)
+                                        .frame(width: 42, height: 54)
+                                        .background(voidBg)
+                                        .cornerRadius(8)
+                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(lineCol, lineWidth: 1))
+                                }
+                                Spacer()
+                                VStack(spacing: 6) {
+                                    industrialSmallButton(title: "Rotar PIN", icon: "arrow.clockwise") {
+                                        store.regeneratePin()
+                                    }
+                                    .frame(width: 125)
+                                    industrialSmallButton(title: "Asistente 3 Pasos", icon: "sparkles") {
+                                        ui.onboardingStep = 1
+                                        ui.showOnboardingWizard = true
+                                    }
+                                    .frame(width: 125)
+                                }
+                            }
+                            Toggle("Exigir código PIN a dispositivos nuevos", isOn: $store.config.requirePairingPin)
+                                .font(.system(size: 12))
                         }
                     }
                 }
@@ -3088,62 +3405,9 @@ public struct StudioEditorView: View {
                             Spacer()
                         }
 
-                        Text("Tacto comprueba automáticamente si hay nuevas Releases en GitHub al iniciar y permite actualizar en 1 clic tanto desde Releases empaquetadas (sin necesitar compilador) como compilando en directo los últimos añadidos de la rama main.")
+                        Text("Antes de aplicar cualquier actualización, Tacto guarda automáticamente una copia fechada de tus perfiles en ~/Library/Application Support/Tacto/backups/.")
                             .font(.system(size: 11))
                             .foregroundColor(ashCol)
-                    }
-                }
-
-                // Visual 3-Step Strip ([01] Abre -> [02] Vincula -> [03] Controla)
-                HStack(spacing: 16) {
-                    carbonCard(title: "[01] ESCANEA O ABRE EN CUALQUIER NAVEGADOR WEB") {
-                        HStack(spacing: 14) {
-                            if let qr = store.generateQRCodeImage(for: store.primaryPadURLString()) {
-                                Image(nsImage: qr)
-                                    .interpolation(.none)
-                                    .resizable()
-                                    .frame(width: 96, height: 96)
-                                    .padding(6)
-                                    .background(boneCol)
-                                    .cornerRadius(10)
-                            }
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(store.primaryPadURLString())
-                                    .font(.system(size: 14, weight: .bold, design: .monospaced))
-                                    .foregroundColor(boneCol)
-                                Text(store.bonjourPadURLString())
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .foregroundColor(ashCol)
-                                Text("Compatible vía web con Android, iPhone, iPad, Windows, Linux o cualquier otro dispositivo sin instalar nada.")
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(ashCol)
-                            }
-                        }
-                    }
-
-                    carbonCard(title: "[02] CÓDIGO ÚNICO DE 6 DÍGITOS") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            let digits = Array(store.pairingPin)
-                            HStack(spacing: 6) {
-                                ForEach(0..<6, id: \.self) { i in
-                                    if i == 3 { Spacer().frame(width: 8) }
-                                    Text(i < digits.count ? String(digits[i]) : "0")
-                                        .font(.system(size: 28, weight: .heavy, design: .monospaced))
-                                        .foregroundColor(boneCol)
-                                        .frame(width: 42, height: 54)
-                                        .background(voidBg)
-                                        .cornerRadius(8)
-                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(lineCol, lineWidth: 1))
-                                }
-                                Spacer()
-                                industrialSmallButton(title: "Rotar PIN", icon: "arrow.clockwise") {
-                                    store.regeneratePin()
-                                }
-                                .frame(width: 110)
-                            }
-                            Toggle("Exigir código PIN a dispositivos nuevos", isOn: $store.config.requirePairingPin)
-                                .font(.system(size: 12))
-                        }
                     }
                 }
 
@@ -3615,25 +3879,47 @@ public struct StudioEditorView: View {
                     }
                 }
 
-                carbonCard(title: "PREFERENCIAS PRO, AUTO-PERFIL, STANDBY, SONIDOS Y ARRANQUE") {
+                carbonCard(title: "AUTOMATIZACIÓN, MODO DOCK, SALVAPANTALLAS «PANTALLA DE SALÓN» Y SONIDO") {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 24) {
                             Toggle("⚡ Auto-Perfil: cambiar página según la app activa en el Mac", isOn: Binding(
                                 get: { store.config.effectiveAutoSwitch },
                                 set: { store.config.effectiveAutoSwitch = $0 }
                             ))
-                            Toggle("💬 HUD flotante estilo Apple en el Mac al pulsar acciones", isOn: Binding(
+                            Toggle("📌 Columna Fija Global (Split Deck)", isOn: Binding(
+                                get: { store.config.effectivePinnedColumnEnabled },
+                                set: { store.config.effectivePinnedColumnEnabled = $0 }
+                            ))
+                            Toggle("💬 HUD flotante en el Mac al pulsar acciones", isOn: Binding(
                                 get: { store.config.effectiveShowMacHUD },
                                 set: { store.config.effectiveShowMacHUD = $0 }
-                            ))
-                            Toggle("🚀 Abrir Tacto al iniciar sesión en macOS", isOn: Binding(
-                                get: { store.launchAtLoginEnabled },
-                                set: { store.setLaunchAtLogin($0) }
                             ))
                         }
 
                         HStack(spacing: 20) {
-                            Toggle("🌙 Salvapantallas «Reloj + Clima»", isOn: Binding(
+                            Picker("Icono en el Dock de macOS:", selection: Binding(
+                                get: { store.config.effectiveDockMode },
+                                set: { mode in
+                                    store.config.effectiveDockMode = mode
+                                    store.applyDockVisibilityPolicyNow()
+                                }
+                            )) {
+                                Text("Ocultar del Dock al cerrar Studio (Recomendado)").tag("whenStudioOpen")
+                                Text("Mostrar siempre en el Dock").tag("always")
+                                Text("Solo en la barra de menús").tag("menuBarOnly")
+                            }
+                            .frame(width: 440)
+
+                            Toggle("🚀 Abrir Tacto al iniciar sesión en macOS", isOn: Binding(
+                                get: { store.launchAtLoginEnabled },
+                                set: { store.setLaunchAtLogin($0) }
+                            ))
+
+                            Spacer()
+                        }
+
+                        HStack(spacing: 20) {
+                            Toggle("🌙 Salvapantallas «Pantalla de Salón» (Carátula grande + Reloj + Clima)", isOn: Binding(
                                 get: { store.config.effectiveStandbyEnabled },
                                 set: { store.config.effectiveStandbyEnabled = $0 }
                             ))
@@ -3644,7 +3930,7 @@ public struct StudioEditorView: View {
                                 Text("Si no tocas la tablet en...").tag("pad")
                                 Text("Si el Mac lleva inactivo...").tag("mac")
                             }
-                            .frame(width: 245)
+                            .frame(width: 235)
                             Stepper("\(store.config.effectiveStandbyMinutes) min", value: Binding(
                                 get: { store.config.effectiveStandbyMinutes },
                                 set: { store.config.effectiveStandbyMinutes = $0 }
@@ -3669,22 +3955,102 @@ public struct StudioEditorView: View {
 
                             Button("Carpeta Fotos...") { pickSlideshowFolder() }
                         }
+                    }
+                }
 
-                        HStack(spacing: 12) {
-                            industrialSmallButton(title: "Exportar Perfil (.tactoprofile)...", icon: "square.and.arrow.up", accent: true) { exportConfigJSON() }
-                                .frame(width: 235)
-                            industrialSmallButton(title: "Importar Perfil...", icon: "square.and.arrow.down") { importConfigJSON() }
-                                .frame(width: 175)
+                carbonCard(title: "[📦 PERFILES COMPARTIBLES (ARCHIVO O ENLACE), COPIAS AUTOMÁTICAS Y DIAGNÓSTICO]") {
+                    VStack(alignment: .leading, spacing: 13) {
+                        HStack(spacing: 10) {
+                            industrialSmallButton(title: "Exportar Perfil (.tactoprofile)...", icon: "square.and.arrow.up", accent: true) {
+                                exportConfigJSON()
+                            }
+                            .frame(width: 240)
+
+                            industrialSmallButton(title: "Importar Archivo (Vista Previa)...", icon: "square.and.arrow.down") {
+                                importConfigJSON()
+                            }
+                            .frame(width: 235)
+
+                            industrialSmallButton(title: "Importar desde Enlace URL...", icon: "link") {
+                                ui.showURLImportBar.toggle()
+                            }
+                            .frame(width: 215)
+
                             Spacer()
-                            industrialSmallButton(title: "Restaurar Diseño Hero Original", icon: "sparkles") {
+
+                            Menu("🕒 Copias automáticas (\(store.listBackups().count))") {
+                                Button("➕ Guardar copia manual ahora") {
+                                    if store.createTimestampedBackup(reason: "manual") != nil {
+                                        MacSystemEngine.shared.emitToast("🕒 Copia de seguridad guardada")
+                                    }
+                                }
+                                let backups = store.listBackups()
+                                if !backups.isEmpty {
+                                    Divider()
+                                    ForEach(backups, id: \.url.path) { b in
+                                        Button("Restaurar \(b.label)") {
+                                            if store.restoreBackup(from: b.url) {
+                                                MacSystemEngine.shared.emitToast("✓ Restaurada copia: \(b.label)")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            .frame(width: 205)
+                        }
+
+                        if ui.showURLImportBar {
+                            HStack(spacing: 8) {
+                                TextField("Pega enlace https://... a un archivo .tactoprofile.json (ej. GitHub Gist / Raw)", text: $ui.importURLDraft)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                Button(ui.isFetchingProfileURL ? "Descargando..." : "Previsualizar Perfil →") {
+                                    fetchProfileURLForPreview()
+                                }
+                                .disabled(ui.isFetchingProfileURL || ui.importURLDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            }
+                            if !ui.importURLStatus.isEmpty {
+                                Text(ui.importURLStatus)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundColor(signalCol)
+                            }
+                        }
+
+                        Divider()
+
+                        HStack(spacing: 10) {
+                            industrialSmallButton(title: "Copiar Diagnóstico (Sin datos privados)", icon: "doc.on.clipboard") {
+                                let rep = store.generateDiagnosticsReport()
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(rep, forType: .string)
+                                MacSystemEngine.shared.emitToast("📋 Informe de diagnóstico copiado al portapapeles")
+                            }
+                            .frame(width: 280)
+
+                            industrialSmallButton(title: "Guardar Diagnóstico (.txt)...", icon: "stethoscope") {
+                                saveDiagnosticsReportToFile()
+                            }
+                            .frame(width: 215)
+
+                            Spacer()
+
+                            industrialSmallButton(title: "Restaurar Diseño Inicial", icon: "arrow.counterclockwise") {
+                                _ = store.createTimestampedBackup(reason: "pre-reset")
+                                store.recordUndoSnapshot(tag: "resetDefaults")
                                 let savedDevices = store.config.pairedDevices
                                 var fresh = LibrariesAndDefaults.createDefaultConfig()
                                 fresh.pairedDevices = savedDevices
+                                fresh.onboardingCompleted = true
                                 store.config = fresh
                                 store.selectedPageId = store.config.pages.first?.id
+                                MacSystemEngine.shared.emitToast("✨ Diseño inicial restaurado (copia previa guardada)")
                             }
-                            .frame(width: 250)
+                            .frame(width: 205)
                         }
+
+                        Text("El informe de diagnóstico exporta versión, estado de permisos, CoreMIDI, puertos y módulos activos ocultando automáticamente PINs, tokens, contraseñas, direcciones IP y rutas personales.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(ashCol)
                     }
                 }
             }
@@ -3871,11 +4237,306 @@ public struct StudioEditorView: View {
     private func importConfigJSON() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        panel.message = "Selecciona un archivo .tactoprofile.json (espacio completo o página suelta) o una copia JSON de Tacto."
+        panel.message = "Selecciona un archivo .tactoprofile.json (espacio completo o página suelta) para previsualizarlo antes de aplicarlo."
         if panel.runModal() == .OK, let url = panel.url,
            let data = try? Data(contentsOf: url) {
-            let msg = store.importPortableProfileData(data)
-            MacSystemEngine.shared.emitToast("📥 \(msg)")
+            if let preview = store.previewPortableProfileData(data) {
+                ui.pendingImportPreview = preview
+            } else {
+                MacSystemEngine.shared.emitToast("⚠️ El archivo no es un perfil válido de Tacto")
+            }
+        }
+    }
+
+    private func fetchProfileURLForPreview() {
+        ui.importURLStatus = ""
+        ui.isFetchingProfileURL = true
+        store.fetchProfilePreviewFromURL(ui.importURLDraft) { result in
+            ui.isFetchingProfileURL = false
+            switch result {
+            case .success(let preview):
+                ui.pendingImportPreview = preview
+                ui.importURLStatus = ""
+            case .failure(let err):
+                ui.importURLStatus = "⚠️ \(err.localizedDescription)"
+            }
+        }
+    }
+
+    private func saveDiagnosticsReportToFile() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "Tacto-Diagnostico.txt"
+        panel.message = "Guarda un informe técnico sin contraseñas, tokens, PINs ni rutas privadas para adjuntarlo en GitHub Issues."
+        if panel.runModal() == .OK, let url = panel.url {
+            let report = store.generateDiagnosticsReport()
+            try? report.write(to: url, atomically: true, encoding: .utf8)
+            MacSystemEngine.shared.emitToast("🩺 Diagnóstico guardado: \(url.lastPathComponent)")
+        }
+    }
+
+    // MARK: - 3-Step First-Run Onboarding Wizard («Modo Solo Funciona») & Profile Import Preview Modal
+
+    private var onboardingWizardOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.76)
+                .ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    DotMatrixBrandMark()
+                        .frame(width: 28, height: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Bienvenido a Tacto")
+                            .font(.system(size: 21, weight: .heavy, design: .rounded))
+                            .foregroundColor(boneCol)
+                        Text("CONFIGURACIÓN RÁPIDA EN 3 PASOS · PASO \(ui.onboardingStep) DE 3")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundColor(Color(hex: "#2EE6D6"))
+                    }
+                    Spacer()
+                    Button("Saltar") {
+                        store.config.onboardingCompleted = true
+                        ui.showOnboardingWizard = false
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundColor(ashCol)
+                }
+
+                // Step Indicator Bar
+                HStack(spacing: 8) {
+                    ForEach(1...3, id: \.self) { step in
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(step <= ui.onboardingStep ? Color(hex: "#2EE6D6") : lineCol)
+                            .frame(height: 5)
+                    }
+                }
+
+                if ui.onboardingStep == 1 {
+                    let trusted = store.liveState.accessibilityTrusted || MacSystemEngine.shared.isAccessibilityTrusted(prompt: false)
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("1. Activa el permiso de Accesibilidad en macOS")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundColor(boneCol)
+                        Text("Permite que Tacto envíe atajos de teclado, mueva el ratón desde el Trackpad remoto y coloque ventanas en mitades al tocar la tablet.")
+                            .font(.system(size: 13))
+                            .foregroundColor(ashCol)
+
+                        HStack(spacing: 10) {
+                            Circle()
+                                .fill(trusted ? Color(hex: "#3DDC84") : signalCol)
+                                .frame(width: 10, height: 10)
+                            Text(trusted ? "✓ Permiso de Accesibilidad concedido y listo" : "Permiso pendiente en Ajustes del Sistema → Privacidad → Accesibilidad")
+                                .font(.system(size: 12.5, weight: .bold, design: .monospaced))
+                                .foregroundColor(trusted ? Color(hex: "#3DDC84") : boneCol)
+                            Spacer()
+                            if !trusted {
+                                Button("Abrir Accesibilidad →") {
+                                    MacSystemEngine.shared.openAccessibilitySettings()
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
+                        .padding(14)
+                        .background(voidBg)
+                        .cornerRadius(12)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(trusted ? Color(hex: "#3DDC84").opacity(0.6) : lineCol, lineWidth: 1))
+                    }
+                } else if ui.onboardingStep == 2 {
+                    let hasDevice = !store.config.pairedDevices.isEmpty || store.activeWebSocketCount > 0
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("2. Escanea el QR con tu iPad, iPhone o Android")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundColor(boneCol)
+                        Text("No necesitas instalar ninguna aplicación en la tablet. Escanea el código con la cámara (en la misma Wi-Fi) e introduce el PIN de 6 dígitos.")
+                            .font(.system(size: 13))
+                            .foregroundColor(ashCol)
+
+                        HStack(spacing: 18) {
+                            if let qr = store.generateQRCodeImage(for: store.primaryPadURLString()) {
+                                Image(nsImage: qr)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .frame(width: 112, height: 112)
+                                    .padding(7)
+                                    .background(boneCol)
+                                    .cornerRadius(12)
+                            }
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(store.primaryPadURLString())
+                                    .font(.system(size: 15, weight: .bold, design: .monospaced))
+                                    .foregroundColor(boneCol)
+                                Text("PIN DE VINCULACIÓN: \(store.pairingPin)")
+                                    .font(.system(size: 22, weight: .heavy, design: .monospaced))
+                                    .foregroundColor(Color(hex: "#2EE6D6"))
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(hasDevice ? Color(hex: "#3DDC84") : Color(hex: "#FFB000"))
+                                        .frame(width: 8, height: 8)
+                                    Text(hasDevice ? "✓ ¡Dispositivo conectado en vivo!" : "Esperando conexión desde el navegador de tu tablet...")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(hasDevice ? Color(hex: "#3DDC84") : ashCol)
+                                }
+                            }
+                            Spacer()
+                        }
+                        .padding(14)
+                        .background(voidBg)
+                        .cornerRadius(12)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(hasDevice ? Color(hex: "#3DDC84").opacity(0.6) : lineCol, lineWidth: 1))
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("3. Elige tu estética inicial y listo")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundColor(boneCol)
+                        Text("Puedes cambiar entre los 13 temas o abrir el constructor 100 % a medida en cualquier momento.")
+                            .font(.system(size: 13))
+                            .foregroundColor(ashCol)
+
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                            ForEach([ThemeID.obsidian, .cupertino, .capsula, .aluminio, .terracota, .telemetria]) { th in
+                                let active = store.config.activeTheme == th
+                                let pal = th.previewHexColors
+                                Button(action: { store.config.activeTheme = th }) {
+                                    HStack(spacing: 8) {
+                                        Circle().fill(Color(hex: pal.2)).frame(width: 11, height: 11)
+                                        Text(th.displayName)
+                                            .font(.system(size: 12.5, weight: .bold))
+                                            .foregroundColor(boneCol)
+                                            .lineLimit(1)
+                                        Spacer()
+                                    }
+                                    .padding(11)
+                                    .background(Color(hex: pal.0))
+                                    .cornerRadius(10)
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? Color(hex: "#2EE6D6") : lineCol, lineWidth: active ? 2 : 1))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        Toggle("📌 Activar Columna Fija Global a la izquierda (Micro + Salida Audio + Play)", isOn: Binding(
+                            get: { store.config.effectivePinnedColumnEnabled },
+                            set: { store.config.effectivePinnedColumnEnabled = $0 }
+                        ))
+                        .font(.system(size: 12, weight: .semibold))
+                    }
+                }
+
+                HStack {
+                    if ui.onboardingStep > 1 {
+                        Button("← Anterior") {
+                            ui.onboardingStep -= 1
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(ashCol)
+                    }
+                    Spacer()
+                    Button(action: {
+                        if ui.onboardingStep < 3 {
+                            ui.onboardingStep += 1
+                        } else {
+                            store.config.onboardingCompleted = true
+                            ui.showOnboardingWizard = false
+                        }
+                    }) {
+                        Text(ui.onboardingStep < 3 ? "Siguiente Paso →" : "¡Empezar a usar Tacto! →")
+                            .font(.system(size: 12.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(voidBg)
+                            .padding(.horizontal, 18)
+                            .frame(height: 36)
+                            .background(boneCol)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(26)
+            .frame(width: 600)
+            .background(carbonBg)
+            .cornerRadius(20)
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(lineCol, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.75), radius: 30)
+        }
+    }
+
+    private func profileImportPreviewOverlay(preview: ProfileImportPreview) -> some View {
+        ZStack {
+            Color.black.opacity(0.76)
+                .ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("📥 Vista Previa del Perfil Antes de Aplicar")
+                        .font(.system(size: 18, weight: .heavy))
+                        .foregroundColor(boneCol)
+                    Spacer()
+                    Button("Cancelar") {
+                        ui.pendingImportPreview = nil
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(ashCol)
+                }
+
+                Text("\(preview.title) · Origen: \(preview.sourcePlatform.uppercased()) (v\(preview.appVersion)) · \(preview.totalItems) controles en total")
+                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                    .foregroundColor(Color(hex: "#2EE6D6"))
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(preview.pageSummaries, id: \.self) { row in
+                            Text(row)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundColor(boneCol)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(voidBg)
+                                .cornerRadius(8)
+                        }
+                    }
+                }
+                .frame(maxHeight: 200)
+
+                Text("Se guardará automáticamente una copia de seguridad de tu configuración actual antes de importar.")
+                    .font(.system(size: 11))
+                    .foregroundColor(ashCol)
+
+                HStack(spacing: 10) {
+                    Spacer()
+                    if preview.kind == "workspace" {
+                        industrialSmallButton(title: "+ Añadir Páginas sin Borrar Actuales", icon: "plus.rectangle.on.folder", accent: true) {
+                            let msg = store.applyPreviewedProfile(preview, appendPagesOnly: true)
+                            ui.pendingImportPreview = nil
+                            MacSystemEngine.shared.emitToast("📥 \(msg)")
+                        }
+                        .frame(width: 280)
+
+                        industrialSmallButton(title: "Reemplazar Espacio Completo", icon: "arrow.triangle.2.circlepath") {
+                            let msg = store.applyPreviewedProfile(preview, appendPagesOnly: false)
+                            ui.pendingImportPreview = nil
+                            MacSystemEngine.shared.emitToast("📥 \(msg)")
+                        }
+                        .frame(width: 230)
+                    } else {
+                        industrialSmallButton(title: "+ Añadir Esta Página a Mi Panel", icon: "plus", accent: true) {
+                            let msg = store.applyPreviewedProfile(preview, appendPagesOnly: true)
+                            ui.pendingImportPreview = nil
+                            MacSystemEngine.shared.emitToast("📥 \(msg)")
+                        }
+                        .frame(width: 260)
+                    }
+                }
+            }
+            .padding(24)
+            .frame(width: 580)
+            .background(carbonBg)
+            .cornerRadius(18)
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(lineCol, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.75), radius: 28)
         }
     }
 
@@ -3906,6 +4567,8 @@ private struct DotMatrixBackdrop: View {
                 }
             }
         }
+        .drawingGroup()
+        .allowsHitTesting(false)
     }
 }
 
