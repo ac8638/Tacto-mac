@@ -41,6 +41,8 @@ public final class StudioUIState: ObservableObject {
     @Published public var importURLStatus: String = ""
     @Published public var isFetchingProfileURL: Bool = false
     @Published public var pendingImportPreview: ProfileImportPreview? = nil
+    @Published public var pagesSidebarWidth: CGFloat = 264
+    @Published public var pagesSidebarDragStartWidth: CGFloat? = nil
     public init() {}
 }
 
@@ -240,8 +242,36 @@ public struct StudioEditorView: View {
     private var visualEditorWorkspace: some View {
         HStack(spacing: 0) {
             visualPagesSidebar
-                .frame(width: 242)
-            Rectangle().fill(lineCol).frame(width: 1)
+                .frame(width: ui.pagesSidebarWidth)
+
+            // Draggable Resize Handle so user can widen [PÁGINAS] sidebar freely (220..440 pt)
+            ZStack {
+                Rectangle().fill(lineCol).frame(width: 1)
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(smokeCol.opacity(0.65))
+                    .frame(width: 3, height: 34)
+            }
+            .frame(width: 7)
+            .frame(maxHeight: .infinity)
+            .background(Color.white.opacity(0.001))
+            .contentShape(Rectangle())
+            .onHover { hovering in
+                if hovering { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { val in
+                        if ui.pagesSidebarDragStartWidth == nil {
+                            ui.pagesSidebarDragStartWidth = ui.pagesSidebarWidth
+                        }
+                        let base = ui.pagesSidebarDragStartWidth ?? ui.pagesSidebarWidth
+                        ui.pagesSidebarWidth = min(440, max(220, base + val.translation.width))
+                    }
+                    .onEnded { _ in
+                        ui.pagesSidebarDragStartWidth = nil
+                    }
+            )
+            .help("Arrastra para ensanchar o estrechar la lista de páginas")
 
             centerIPadHardwareStage
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -397,6 +427,7 @@ public struct StudioEditorView: View {
         )
         .padding(.leading, indent)
         .contentShape(Rectangle())
+        .help(page.name)
         .onTapGesture {
             store.selectedPageId = page.id
             store.selectedItemId = page.items.first?.id
@@ -841,25 +872,40 @@ public struct StudioEditorView: View {
                 }
                 .frame(width: totalInnerW, height: gridH)
 
-                // Bottom Page Dots Bar inside iPad Screen
-                HStack(spacing: 5) {
-                    let roots = store.config.pages.filter { $0.parentId == nil }
-                    ForEach(Array(roots.enumerated()), id: \.element.id) { i, rp in
-                        let active = (rp.id == page.id || rp.id == page.parentId)
-                        Button(action: { store.selectedPageId = rp.id }) {
-                            Text(active ? "0\(i + 1) \(rp.name.uppercased())" : "0\(i + 1)")
-                                .font(.system(size: 8.5, weight: active ? .bold : .medium, design: .monospaced))
-                                .foregroundColor(active ? colors.text : colors.text.opacity(0.45))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .overlay(
-                                    Capsule().stroke(active ? colors.text.opacity(0.75) : Color.clear, lineWidth: 1)
-                                )
+                // Bottom Scrollable Named Page Strip inside iPad Screen (Shows all names without clicking + auto-scrolls!)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 5) {
+                            let roots = store.config.pages.filter { $0.parentId == nil && !$0.effectiveIsHidden }
+                            ForEach(Array(roots.enumerated()), id: \.element.id) { i, rp in
+                                let active = (rp.id == page.id || rp.id == page.parentId)
+                                let numStr = (i + 1) < 10 ? "0\(i + 1)" : "\(i + 1)"
+                                Button(action: { store.selectedPageId = rp.id }) {
+                                    Text("\(numStr) \(rp.name.uppercased())")
+                                        .font(.system(size: 8.5, weight: active ? .bold : .medium, design: .monospaced))
+                                        .foregroundColor(active ? colors.text : colors.text.opacity(0.62))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 2.5)
+                                        .background(active ? colors.text.opacity(0.12) : Color.clear)
+                                        .clipShape(Capsule())
+                                        .overlay(
+                                            Capsule().stroke(active ? colors.text.opacity(0.78) : colors.text.opacity(0.18), lineWidth: 1)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                                .id(rp.id)
+                            }
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, padX)
+                    }
+                    .frame(width: totalInnerW, height: bottomBarH)
+                    .onChange(of: page.id) { _, newId in
+                        let target = page.parentId ?? newId
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            proxy.scrollTo(target, anchor: .center)
+                        }
                     }
                 }
-                .frame(height: bottomBarH)
             }
         }
     }
@@ -3413,41 +3459,61 @@ public struct StudioEditorView: View {
 
                 carbonCard(title: "[🌐 ACCESO FUERA DE CASA DESDE EL MÓVIL (4G / 5G) · TAILSCALE]") {
                     if let tsURL = store.tailscalePadURLString() {
-                        HStack(spacing: 16) {
-                            if let qr = store.generateQRCodeImage(for: tsURL) {
-                                Image(nsImage: qr)
-                                    .interpolation(.none)
-                                    .resizable()
-                                    .frame(width: 92, height: 92)
-                                    .padding(6)
-                                    .background(boneCol)
-                                    .cornerRadius(10)
-                            }
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 7) {
-                                    Circle().fill(Color(hex: "#3DDC84")).frame(width: 8, height: 8)
-                                    Text("TAILSCALE CONECTADO · ACCESO REMOTO CIFRADO LISTO")
-                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                        .foregroundColor(Color(hex: "#3DDC84"))
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 16) {
+                                if let qr = store.generateQRCodeImage(for: tsURL) {
+                                    Image(nsImage: qr)
+                                        .interpolation(.none)
+                                        .resizable()
+                                        .frame(width: 92, height: 92)
+                                        .padding(6)
+                                        .background(boneCol)
+                                        .cornerRadius(10)
                                 }
-                                Text(tsURL)
-                                    .font(.system(size: 15, weight: .bold, design: .monospaced))
-                                    .foregroundColor(boneCol)
-                                if let magic = store.tailscaleMagicURLString() {
-                                    Text(magic)
-                                        .font(.system(size: 12, design: .monospaced))
-                                        .foregroundColor(Color(hex: "#2EE6D6"))
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 7) {
+                                        Circle().fill(Color(hex: "#3DDC84")).frame(width: 8, height: 8)
+                                        Text("TAILSCALE EN ESTE MAC: CONECTADO" + (store.liveState.tailscalePeerCount > 0 ? " · \(store.liveState.tailscalePeerCount) DISPOSITIVO(S) EN TU RED" : ""))
+                                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                            .foregroundColor(Color(hex: "#3DDC84"))
+                                    }
+                                    Text(tsURL)
+                                        .font(.system(size: 15, weight: .bold, design: .monospaced))
+                                        .foregroundColor(boneCol)
+                                    if let magic = store.tailscaleMagicURLString() {
+                                        Text(magic)
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .foregroundColor(Color(hex: "#2EE6D6"))
+                                    }
+                                    if store.liveState.tailscalePeerCount == 0 {
+                                        Text("⚠️ Aún no aparece ningún móvil o tablet en tu cuenta de Tailscale. Sigue los 3 pasos de abajo en tu móvil.")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundColor(Color(hex: "#FFB000"))
+                                    }
                                 }
-                                Text("Escanea este QR con tu móvil teniendo Tailscale activo para añadir magnets a qBittorrent o ver Plex desde cualquier lugar sin abrir puertos en el router.")
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(ashCol)
+                                Spacer()
+                                industrialSmallButton(title: "Copiar URL 4G/5G", icon: "doc.on.doc") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(tsURL, forType: .string)
+                                }
+                                .frame(width: 155)
                             }
-                            Spacer()
-                            industrialSmallButton(title: "Copiar URL", icon: "doc.on.doc") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(tsURL, forType: .string)
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("📱 CÓMO CONECTAR DESDE EL MÓVIL CON DATOS (4G / 5G) FUERA DE CASA — 3 PASOS:")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundColor(Color(hex: "#2EE6D6"))
+                                Text("1. Instala también la app gratuita Tailscale en tu móvil o tablet (desde App Store o Google Play).")
+                                Text("2. Inicia sesión en el móvil con exactamente la misma cuenta que en este Mac y activa el interruptor VPN («Connected»).")
+                                Text("3. Escanea este QR (o abre \(tsURL)) e introduce el PIN de 6 dígitos. Nota: fuera del Wi-Fi de casa la dirección 192.168.x.x no existe; usa siempre esta dirección 100.x.x.x.")
                             }
-                            .frame(width: 130)
+                            .font(.system(size: 11.5))
+                            .foregroundColor(boneCol.opacity(0.9))
+                            .padding(11)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(voidBg)
+                            .cornerRadius(9)
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(lineCol, lineWidth: 1))
                         }
                     } else {
                         HStack(spacing: 16) {

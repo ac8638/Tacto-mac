@@ -1416,6 +1416,7 @@ public struct LiveSystemState: Codable, Equatable {
     public var tailscaleConnected: Bool = false
     public var tailscaleIP: String = ""
     public var tailscaleDNS: String = ""
+    public var tailscalePeerCount: Int = -1
 
     // v7 Dual-Monitor Dimmer, Storage Disks, Cinema Sleep Timer & Auto-Plex Toast
     public var secondMonitorBlackout: Bool = false

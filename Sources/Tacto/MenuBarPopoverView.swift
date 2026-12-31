@@ -126,48 +126,57 @@ public struct MenuBarPopoverView: View {
 
                     if popUI.showTailscaleQR {
                         if let tsURL = store.tailscalePadURLString() {
-                            HStack(spacing: 12) {
-                                if let qr = store.generateQRCodeImage(for: tsURL) {
-                                    Image(nsImage: qr)
-                                        .interpolation(.none)
-                                        .resizable()
-                                        .frame(width: 84, height: 84)
-                                        .padding(5)
-                                        .background(boneCol)
-                                        .cornerRadius(10)
-                                }
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("4G / 5G FUERA DE CASA")
-                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                        .foregroundColor(Color(hex: "#3DDC84"))
-                                    Button(action: {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(tsURL, forType: .string)
-                                    }) {
-                                        HStack(spacing: 6) {
-                                            Circle().fill(Color(hex: "#3DDC84")).frame(width: 6, height: 6)
-                                            Text(tsURL.replacingOccurrences(of: "http://", with: ""))
-                                                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                                                .foregroundColor(boneCol)
-                                                .lineLimit(1)
-                                            Spacer()
-                                            Image(systemName: "doc.on.doc")
-                                                .font(.system(size: 10))
-                                                .foregroundColor(ashCol)
-                                        }
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 7)
-                                        .background(voidBg)
-                                        .overlay(Capsule().stroke(lineCol, lineWidth: 1))
-                                        .clipShape(Capsule())
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 12) {
+                                    if let qr = store.generateQRCodeImage(for: tsURL) {
+                                        Image(nsImage: qr)
+                                            .interpolation(.none)
+                                            .resizable()
+                                            .frame(width: 84, height: 84)
+                                            .padding(5)
+                                            .background(boneCol)
+                                            .cornerRadius(10)
                                     }
-                                    .buttonStyle(.plain)
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text("4G / 5G FUERA DE CASA")
+                                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                            .foregroundColor(Color(hex: "#3DDC84"))
+                                        Button(action: {
+                                            NSPasteboard.general.clearContents()
+                                            NSPasteboard.general.setString(tsURL, forType: .string)
+                                        }) {
+                                            HStack(spacing: 6) {
+                                                Circle().fill(Color(hex: "#3DDC84")).frame(width: 6, height: 6)
+                                                Text(tsURL.replacingOccurrences(of: "http://", with: ""))
+                                                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                                    .foregroundColor(boneCol)
+                                                    .lineLimit(1)
+                                                Spacer()
+                                                Image(systemName: "doc.on.doc")
+                                                    .font(.system(size: 10))
+                                                    .foregroundColor(ashCol)
+                                            }
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 7)
+                                            .background(voidBg)
+                                            .overlay(Capsule().stroke(lineCol, lineWidth: 1))
+                                            .clipShape(Capsule())
+                                        }
+                                        .buttonStyle(.plain)
 
-                                    Text(store.tailscaleMagicURLString()?.replacingOccurrences(of: "http://", with: "") ?? "Tailscale VPN cifrado activo")
-                                        .font(.system(size: 9.5, design: .monospaced))
-                                        .foregroundColor(ashCol)
-                                        .lineLimit(1)
+                                        Text(store.tailscaleMagicURLString()?.replacingOccurrences(of: "http://", with: "") ?? "Tailscale VPN cifrado activo")
+                                            .font(.system(size: 9.5, design: .monospaced))
+                                            .foregroundColor(ashCol)
+                                            .lineLimit(1)
+                                    }
                                 }
+
+                                Text(store.liveState.tailscalePeerCount == 0
+                                     ? "⚠️ Falta el móvil: instala la app Tailscale en tu móvil (App Store / Google Play), entra con la misma cuenta, activa su VPN y abre este QR (100.x.x.x)."
+                                     : "📱 En el móvil: ten la app Tailscale encendida (VPN activa) con la misma cuenta y usa esta dirección 100.x.x.x (no la 192.168.x.x).")
+                                    .font(.system(size: 9.5))
+                                    .foregroundColor(store.liveState.tailscalePeerCount == 0 ? Color(hex: "#FFB000") : ashCol)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         } else {
                             VStack(alignment: .leading, spacing: 7) {

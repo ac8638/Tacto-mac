@@ -1101,13 +1101,22 @@ function renderBottomDock() {
     var p = roots[i];
     var isActive = (p.id === activeRootId);
     var cls = isActive ? "page-pill active" : "page-pill";
-    html += '<div class="' + cls + '" onclick="switchToPage(\'' + p.id + '\', 0)">'
-          + escapeHTML(isActive ? ("0" + (i + 1) + " " + p.name) : ("0" + (i + 1))) + '</div>';
+    var numLbl = (i + 1) < 10 ? ("0" + (i + 1)) : ("" + (i + 1));
+    html += '<div class="' + cls + '" id="ppill-' + p.id + '" onclick="switchToPage(\'' + p.id + '\', 0)">'
+          + escapeHTML(numLbl + " " + p.name) + '</div>';
   }
   if (page && page.parentId) {
-    html += '<div class="page-pill active">&#8250; ' + escapeHTML(page.name) + '</div>';
+    html += '<div class="page-pill active" id="ppill-sub">&#8250; ' + escapeHTML(page.name) + '</div>';
   }
   dotsEl.innerHTML = html;
+  /* Auto-center active page pill inside the horizontally-scrollable dock */
+  setTimeout(function() {
+    var actEl = document.getElementById(page && page.parentId ? "ppill-sub" : ("ppill-" + activeRootId));
+    if (actEl && dotsEl && dotsEl.scrollWidth > dotsEl.clientWidth) {
+      var targetLeft = actEl.offsetLeft - Math.round((dotsEl.clientWidth - actEl.offsetWidth) / 2);
+      dotsEl.scrollLeft = Math.max(0, targetLeft);
+    }
+  }, 20);
 }
 
 function switchToPage(targetId, dir, fromAuto) {
@@ -3781,7 +3790,13 @@ var touchStartX = 0, touchStartY = 0, swipeBlocked = false;
 document.addEventListener("touchstart", function(e) {
   lastLocalTouchMs = new Date().getTime();
   if (!e.touches || e.touches.length !== 1) { swipeBlocked = true; return; }
-  swipeBlocked = !!(activeFaderDrag || activeDialDragId || tpTouchState.active);
+  var tgt = e.target;
+  var insideDock = false;
+  while (tgt && tgt !== document.body) {
+    if (tgt.id === "page-dots" || tgt.id === "bottom-dock") { insideDock = true; break; }
+    tgt = tgt.parentNode;
+  }
+  swipeBlocked = !!(insideDock || activeFaderDrag || activeDialDragId || tpTouchState.active);
   touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY;
 }, false);
 document.addEventListener("touchend", function(e) {

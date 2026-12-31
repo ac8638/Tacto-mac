@@ -45,7 +45,7 @@ public final class MacSystemEngine {
     // High-efficiency caches to eliminate repeated CoreAudio, stat(), & disk reads in collectLiveState()
     private var cachedAudioDevicesSnap: (devices: [(id: AudioDeviceID, name: String)], currentName: String, ts: TimeInterval) = ([], "Default Output", 0)
     private var cachedQBitIniSnap: (url: String, username: String, webUIEnabled: Bool, ts: TimeInterval) = ("http://127.0.0.1:8080", "admin", false, 0)
-    private var cachedTailscaleSnap: (installed: Bool, ip: String, dns: String, ts: TimeInterval) = (false, "", "", 0)
+    private var cachedTailscaleSnap: (installed: Bool, ip: String, dns: String, peers: Int, ts: TimeInterval) = (false, "", "", -1, 0)
     private var cachedInstalledAppsSnap: (qbit: Bool, obsidian: Bool, ts: TimeInterval) = (false, false, 0)
     private var cachedSlideshowPhotos: (folder: String, urls: [URL], ts: TimeInterval) = ("", [], 0)
 
@@ -103,6 +103,7 @@ public final class MacSystemEngine {
 
     private var lastTailscaleDNSCheck: TimeInterval = 0
     private var cachedTailscaleDNS: String = ""
+    private var cachedTailscalePeerCount: Int = -1
 
     // v7 Auto qBit->Plex Bridge, Dual-Monitor Overlays, Disks & Cinema Sleep Timer
     private var hasSeededTorrentMap: Bool = false
@@ -1639,6 +1640,7 @@ public final class MacSystemEngine {
         state.tailscaleConnected = !ts.ip.isEmpty
         state.tailscaleIP = ts.ip
         state.tailscaleDNS = ts.dns
+        state.tailscalePeerCount = ts.peers
 
         state.secondMonitorBlackout = secondMonitorBlackoutOn
         state.monitorSoftwareBrightness = monitorBrightnessPct
@@ -3448,10 +3450,10 @@ public final class MacSystemEngine {
 
     // MARK: - Tailscale Remote Access Auto-Detection (100.64.0.0/10 CGNAT / utun + MagicDNS)
 
-    public func readTailscaleSnapshot(force: Bool = false) -> (installed: Bool, ip: String, dns: String) {
+    public func readTailscaleSnapshot(force: Bool = false) -> (installed: Bool, ip: String, dns: String, peers: Int) {
         let nowSnap = Date().timeIntervalSince1970
         if !force && cachedTailscaleSnap.ts > 0 && (nowSnap - cachedTailscaleSnap.ts < 10.0) {
-            return (cachedTailscaleSnap.installed, cachedTailscaleSnap.ip, cachedTailscaleSnap.dns)
+            return (cachedTailscaleSnap.installed, cachedTailscaleSnap.ip, cachedTailscaleSnap.dns, cachedTailscaleSnap.peers)
         }
         let cliCandidates = [
             "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
@@ -3491,20 +3493,24 @@ public final class MacSystemEngine {
                 DispatchQueue.global(qos: .utility).async { [weak self] in
                     let out = self?.runProcessCapture(cli, ["status", "--json"]) ?? ""
                     if let data = out.data(using: .utf8),
-                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let selfNode = json["Self"] as? [String: Any],
-                       var dns = selfNode["DNSName"] as? String {
-                        while dns.hasSuffix(".") { dns.removeLast() }
-                        self?.cachedTailscaleDNS = dns
+                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                        if let selfNode = json["Self"] as? [String: Any],
+                           var dns = selfNode["DNSName"] as? String {
+                            while dns.hasSuffix(".") { dns.removeLast() }
+                            self?.cachedTailscaleDNS = dns
+                        }
+                        let peersDict = json["Peer"] as? [String: Any]
+                        self?.cachedTailscalePeerCount = peersDict?.count ?? 0
                     }
                 }
             }
         } else if foundIP.isEmpty {
             cachedTailscaleDNS = ""
+            cachedTailscalePeerCount = -1
         }
 
-        cachedTailscaleSnap = (appInstalled, foundIP, cachedTailscaleDNS, nowSnap)
-        return (appInstalled, foundIP, cachedTailscaleDNS)
+        cachedTailscaleSnap = (appInstalled, foundIP, cachedTailscaleDNS, cachedTailscalePeerCount, nowSnap)
+        return (appInstalled, foundIP, cachedTailscaleDNS, cachedTailscalePeerCount)
     }
 
     public static func isTailscaleCGNATAddress(_ ip: String) -> Bool {

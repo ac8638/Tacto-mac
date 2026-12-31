@@ -55,6 +55,14 @@
    ```
 3. **Follow the 3-step first-run wizard**: grant macOS **Accessibility** permission *(required to synthesize shortcuts & trackpad input)* → scan the **QR code** from any tablet/phone browser & enter the **6-digit PIN** → pick your theme and go.
 
+### 🌐 Uso fuera de casa por 4G / 5G (Remote Mobile Access via Tailscale)
+En el Wi-Fi de casa **no necesitas instalar ninguna app en el móvil o tablet**. Si además quieres controlar tu Mac, Plex o qBittorrent desde la calle con datos móviles (`4G / 5G`) **sin abrir puertos en el router**:
+1. Instala [**Tailscale**](https://tailscale.com/download) (gratuito) **tanto en tu Mac como en tu móvil/tablet** (App Store / Google Play).
+2. Inicia sesión **con la misma cuenta en ambos dispositivos** y activa el interruptor VPN (**Connected**) en el móvil y en el Mac.
+3. En el icono de Tacto en la barra de menús del Mac (o en `04 · Conexión y Ajustes`), cambia a la pestaña **`🌐 FUERA (TAILSCALE)`** y escanea **ese segundo QR (`http://100.x.x.x:7341`)** *(la dirección `192.168.x.x` solo existe dentro del Wi-Fi de casa)*.
+
+> *English*: On home Wi-Fi, **zero apps** are needed on your tablet/phone. To connect remotely over **4G/5G** without port-forwarding, install the free **Tailscale** app on **both your Mac and your phone/tablet** under the same account, turn the VPN toggle **ON**, and scan the **`🌐 REMOTE (TAILSCALE)`** QR (`http://100.x.x.x:7341`) inside Tacto.
+
 ---
 
 ## 📸 Galería Visual / Visual Gallery
