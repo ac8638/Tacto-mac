@@ -43,6 +43,18 @@ public final class StudioUIState: ObservableObject {
     @Published public var pendingImportPreview: ProfileImportPreview? = nil
     @Published public var pagesSidebarWidth: CGFloat = 264
     @Published public var pagesSidebarDragStartWidth: CGFloat? = nil
+    @Published public var obsTestInFlight: Bool = false
+    @Published public var obsTestOK: Bool? = nil
+    @Published public var obsTestMessage: String = ""
+    @Published public var haTestInFlight: Bool = false
+    @Published public var haTestOK: Bool? = nil
+    @Published public var haTestMessage: String = ""
+    @Published public var qbitTestInFlight: Bool = false
+    @Published public var qbitTestOK: Bool? = nil
+    @Published public var qbitTestMessage: String = ""
+    @Published public var plexTestInFlight: Bool = false
+    @Published public var plexTestOK: Bool? = nil
+    @Published public var plexTestMessage: String = ""
     public init() {}
 }
 
@@ -2520,6 +2532,47 @@ public struct StudioEditorView: View {
                         ))
                         .font(.system(size: 11, design: .monospaced))
                         .frame(height: 54)
+
+                        HStack(spacing: 6) {
+                            Button("🗣️ Ej. Alexa Voice Monkey") {
+                                updateItem(in: page, at: idx) {
+                                    var a = act
+                                    a.webhookMethod = "GET"
+                                    a.webhookURL = "https://api-v2.voicemonkey.io/trigger?token=TU_TOKEN&device=rutina-alexa"
+                                    a.webhookHeadersJSON = ""
+                                    a.webhookBody = ""
+                                    $0.action = a
+                                    $0.label = "Alexa Rutina"
+                                    $0.subtitle = "VOICE MONKEY"
+                                    $0.icon = "svg:webhook"
+                                    $0.colorOverride = "#00CAFF"
+                                }
+                            }
+                            .controlSize(.small)
+
+                            Button("🏠 Ej. HA Webhook") {
+                                updateItem(in: page, at: idx) {
+                                    var a = act
+                                    a.webhookMethod = "POST"
+                                    let base = store.config.effectiveHAURL.isEmpty ? "http://homeassistant.local:8123" : store.config.effectiveHAURL
+                                    a.webhookURL = "\(base)/api/webhook/tacto_alexa_rutina"
+                                    a.webhookHeadersJSON = "{\"Content-Type\":\"application/json\"}"
+                                    a.webhookBody = "{\"routine\":\"modo_cine\"}"
+                                    $0.action = a
+                                    $0.label = "HA Webhook"
+                                    $0.subtitle = "ALEXA / HA"
+                                    $0.icon = "svg:webhook"
+                                    $0.colorOverride = "#3DDC84"
+                                }
+                            }
+                            .controlSize(.small)
+
+                            Spacer()
+                            Button("▶ Probar") {
+                                MacSystemEngine.shared.executeWebhook(action: act)
+                            }
+                            .controlSize(.small)
+                        }
                     case .launchApp:
                         Picker("Aplicación", selection: Binding(
                             get: { act.appPath },
@@ -3593,6 +3646,18 @@ public struct StudioEditorView: View {
                                     }
                                     .controlSize(.small)
                                 }
+                                Button(ui.obsTestInFlight ? "Probando..." : "Probar conexión") {
+                                    ui.obsTestInFlight = true
+                                    ui.obsTestOK = nil
+                                    ui.obsTestMessage = "Conectando con OBS WebSocket v5..."
+                                    OBSWebSocketEngine.shared.testConnection(config: store.config) { ok, msg in
+                                        ui.obsTestInFlight = false
+                                        ui.obsTestOK = ok
+                                        ui.obsTestMessage = msg
+                                    }
+                                }
+                                .controlSize(.small)
+                                .disabled(ui.obsTestInFlight)
                             }
                             if store.config.effectiveOBSEnabled {
                                 HStack(spacing: 10) {
@@ -3617,14 +3682,15 @@ public struct StudioEditorView: View {
                                     .textFieldStyle(.roundedBorder)
                                 }
                             }
+                            integrationProbeFeedbackBanner(inFlight: ui.obsTestInFlight, ok: ui.obsTestOK, message: ui.obsTestMessage)
                         }
 
                         Divider()
 
-                        // Home Assistant REST Integration
+                        // Home Assistant REST Integration + Alexa Guide & Quick HTTP Webhook Template
                         VStack(alignment: .leading, spacing: 7) {
                             HStack {
-                                Toggle("Activar integración Home Assistant (Luces, Brillo y Enchufes)", isOn: Binding(
+                                Toggle("Activar integración Home Assistant (Luces, Brillo, Enchufes y Alexa)", isOn: Binding(
                                     get: { store.config.effectiveHAEnabled },
                                     set: { store.config.effectiveHAEnabled = $0 }
                                 ))
@@ -3641,6 +3707,18 @@ public struct StudioEditorView: View {
                                         .foregroundColor(store.liveState.haOnline ? Color(hex: "#3DDC84") : ashCol)
                                 }
                                 Spacer()
+                                Button(ui.haTestInFlight ? "Probando..." : "Probar conexión") {
+                                    ui.haTestInFlight = true
+                                    ui.haTestOK = nil
+                                    ui.haTestMessage = "Verificando Bearer token en Home Assistant..."
+                                    HomeAssistantEngine.shared.testConnection(config: store.config) { ok, msg in
+                                        ui.haTestInFlight = false
+                                        ui.haTestOK = ok
+                                        ui.haTestMessage = msg
+                                    }
+                                }
+                                .controlSize(.small)
+                                .disabled(ui.haTestInFlight)
                             }
                             if store.config.effectiveHAEnabled {
                                 HStack(spacing: 10) {
@@ -3657,6 +3735,43 @@ public struct StudioEditorView: View {
                                     .textFieldStyle(.roundedBorder)
                                 }
                             }
+                            integrationProbeFeedbackBanner(inFlight: ui.haTestInFlight, ok: ui.haTestOK, message: ui.haTestMessage)
+
+                            // Practical Alexa (Home Assistant + HTTP Webhook) Integration Note & Quick Example Buttons
+                            VStack(alignment: .leading, spacing: 7) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "waveform.badge.mic")
+                                        .foregroundColor(Color(hex: "#00CAFF"))
+                                    Text("Alexa (Rutinas, Voz y Webhooks HTTP):")
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .foregroundColor(boneCol)
+                                }
+                                Text("• Vía Home Assistant: expón tus rutinas o avisos de voz con Alexa Media Player (`alexa_media` / `script.*` / `scene.*`) y dispáralos con un botón de tipo «Home Assistant».\n• Vía Webhook HTTP (`httpWebhook`): lanza cualquier rutina de Alexa sin instalar nada extra usando Voice Monkey (`https://api-v2.voicemonkey.io/trigger?...`), un Webhook de HA (`/api/webhook/...`) o TriggerCMD.")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(ashCol)
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                HStack(spacing: 10) {
+                                    Button("+ Botón ejemplo Webhook HTTP (Alexa)") {
+                                        _ = store.addQuickAlexaWebhookExampleButton()
+                                        ui.activeTab = .editor
+                                        MacSystemEngine.shared.emitToast("🗣️ Botón de ejemplo Webhook Alexa añadido — edita su URL en el inspector")
+                                    }
+                                    .controlSize(.small)
+
+                                    Button("🗣️ Instalar plantilla Alexa & Webhooks (10 controles)") {
+                                        _ = store.importLibraryPage(LibrariesAndDefaults.alexaWebhookLibrary)
+                                        ui.activeTab = .editor
+                                        MacSystemEngine.shared.emitToast("🗣️ Plantilla «Alexa & Webhooks» añadida al panel")
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(voidBg.opacity(0.85))
+                            .cornerRadius(9)
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(hex: "#00CAFF").opacity(0.32), lineWidth: 1))
                         }
 
                         Divider()
@@ -3758,18 +3873,24 @@ public struct StudioEditorView: View {
                                         .foregroundColor(store.liveState.qbitAuthRequired ? Color(hex: "#FFB000") : ashCol)
                                 }
                                 Spacer()
-                                if store.config.effectiveQBitEnabled {
-                                    if !store.liveState.qbitOnline {
-                                        Button("⚡ Activar WebUI en qBittorrent (:8080)") {
-                                            MacSystemEngine.shared.enableQBittorrentWebUIAutomatically()
-                                        }
-                                        .controlSize(.small)
-                                    }
-                                    Button("Probar Ahora") {
-                                        MacSystemEngine.shared.pollQBittorrentThrottled(config: store.config, force: true)
+                                if store.config.effectiveQBitEnabled && !store.liveState.qbitOnline {
+                                    Button("⚡ Activar WebUI en qBittorrent (:8080)") {
+                                        MacSystemEngine.shared.enableQBittorrentWebUIAutomatically()
                                     }
                                     .controlSize(.small)
                                 }
+                                Button(ui.qbitTestInFlight ? "Probando..." : "Probar conexión") {
+                                    ui.qbitTestInFlight = true
+                                    ui.qbitTestOK = nil
+                                    ui.qbitTestMessage = "Verificando login en qBittorrent API v2..."
+                                    MacSystemEngine.shared.testQBittorrentConnection(config: store.config) { ok, msg in
+                                        ui.qbitTestInFlight = false
+                                        ui.qbitTestOK = ok
+                                        ui.qbitTestMessage = msg
+                                    }
+                                }
+                                .controlSize(.small)
+                                .disabled(ui.qbitTestInFlight)
                             }
 
                             if store.config.effectiveQBitEnabled {
@@ -3795,6 +3916,7 @@ public struct StudioEditorView: View {
                                     .frame(width: 170)
                                 }
                             }
+                            integrationProbeFeedbackBanner(inFlight: ui.qbitTestInFlight, ok: ui.qbitTestOK, message: ui.qbitTestMessage)
                         }
 
                         Divider()
@@ -3825,6 +3947,18 @@ public struct StudioEditorView: View {
                                     }
                                     .controlSize(.small)
                                 }
+                                Button(ui.plexTestInFlight ? "Probando..." : "Probar conexión") {
+                                    ui.plexTestInFlight = true
+                                    ui.plexTestOK = nil
+                                    ui.plexTestMessage = "Verificando X-Plex-Token y sesiones..."
+                                    MacSystemEngine.shared.testPlexConnection(config: store.config) { ok, msg in
+                                        ui.plexTestInFlight = false
+                                        ui.plexTestOK = ok
+                                        ui.plexTestMessage = msg
+                                    }
+                                }
+                                .controlSize(.small)
+                                .disabled(ui.plexTestInFlight)
                             }
 
                             if store.config.effectivePlexEnabled {
@@ -3842,6 +3976,7 @@ public struct StudioEditorView: View {
                                     .textFieldStyle(.roundedBorder)
                                 }
                             }
+                            integrationProbeFeedbackBanner(inFlight: ui.plexTestInFlight, ok: ui.plexTestOK, message: ui.plexTestMessage)
                         }
                         Divider()
 
@@ -4551,6 +4686,12 @@ public struct StudioEditorView: View {
                     .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                     .foregroundColor(Color(hex: "#2EE6D6"))
 
+                if preview.sourcePlatform.lowercased().contains("linux") {
+                    Text("🔄 Perfil de Tacto-Linux detectado: los atajos con Ctrl se convertirán automáticamente a ⌘ Command para macOS.")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(Color(hex: "#3DDC84"))
+                }
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(preview.pageSummaries, id: \.self) { row in
@@ -4603,6 +4744,25 @@ public struct StudioEditorView: View {
             .cornerRadius(18)
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(lineCol, lineWidth: 1.5))
             .shadow(color: .black.opacity(0.75), radius: 28)
+        }
+    }
+
+    @ViewBuilder
+    private func integrationProbeFeedbackBanner(inFlight: Bool, ok: Bool?, message: String) -> some View {
+        if !message.isEmpty {
+            let fg: Color = inFlight
+                ? Color(hex: "#2EE6D6")
+                : ((ok == true) ? Color(hex: "#3DDC84") : Color(hex: "#FF5A43"))
+            let prefix = inFlight ? "⏳ " : ((ok == true) ? "✓ " : "✗ ")
+            Text(prefix + message)
+                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                .foregroundColor(fg)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(fg.opacity(0.11))
+                .cornerRadius(6)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(fg.opacity(0.32), lineWidth: 1))
         }
     }
 

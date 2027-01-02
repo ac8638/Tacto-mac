@@ -212,6 +212,76 @@ public final class HomeAssistantEngine {
 
         return "Home Assistant → \(eid) (\(serviceName))"
     }
+
+    // MARK: - Explicit Connection Probe for Tab 04 ("Probar conexión")
+
+    public func testConnection(config: AppConfig, completion: @escaping (_ ok: Bool, _ message: String) -> Void) {
+        let base = normalizedHAURL(config.effectiveHAURL)
+        let tok = config.effectiveHAToken
+        guard !base.isEmpty else {
+            DispatchQueue.main.async {
+                completion(false, "Introduce la URL de Home Assistant (ej. http://homeassistant.local:8123)")
+            }
+            return
+        }
+        guard !tok.isEmpty else {
+            DispatchQueue.main.async {
+                completion(false, "Falta el Token Bearer de larga duración de Home Assistant")
+            }
+            return
+        }
+        guard let url = URL(string: "\(base)/api/states") else {
+            DispatchQueue.main.async {
+                completion(false, "URL de Home Assistant inválida (\(base))")
+            }
+            return
+        }
+
+        var req = URLRequest(url: url, timeoutInterval: 4.5)
+        req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        session.dataTask(with: req) { [weak self] data, resp, err in
+            if let err = err {
+                DispatchQueue.main.async {
+                    completion(false, "No responde Home Assistant en \(base) (\(err.localizedDescription))")
+                }
+                return
+            }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 401 || code == 403 {
+                DispatchQueue.main.async {
+                    completion(false, "Token Bearer rechazado por Home Assistant (HTTP \(code))")
+                }
+                return
+            }
+            guard code == 200,
+                  let data = data,
+                  let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                DispatchQueue.main.async {
+                    completion(false, "Respuesta inesperada de Home Assistant en \(base) (HTTP \(code))")
+                }
+                return
+            }
+
+            let supportedDomains: Set<String> = ["light", "switch", "scene", "script", "fan", "input_boolean", "cover"]
+            var controllable = 0
+            for obj in arr {
+                if let eid = obj["entity_id"] as? String,
+                   let dot = eid.firstIndex(of: ".") {
+                    let dom = String(eid[..<dot]).lowercased()
+                    let st = ((obj["state"] as? String) ?? "").lowercased()
+                    if supportedDomains.contains(dom) && st != "unavailable" {
+                        controllable += 1
+                    }
+                }
+            }
+            _ = self?.pollAndCollectSnapshot(config: config, force: true)
+            DispatchQueue.main.async {
+                completion(true, "Home Assistant OK · \(controllable) entidades controlables (\(arr.count) totales)")
+            }
+        }.resume()
+    }
 }
 
 // MARK: - 2. Native macOS Calendar & Reminders Engine (EventKit · Zero Unsolicited Prompts)

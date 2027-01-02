@@ -233,7 +233,7 @@ public enum LibrariesAndDefaults {
             ]
         )
 
-        var meetingsSubPage = zoomLibrary.buildPage(homeId)
+        var meetingsSubPage = meetingsUnifiedLibrary.buildPage(homeId)
         meetingsSubPage.id = meetingsFolderId
         meetingsSubPage.name = "Video Calls"
 
@@ -319,6 +319,7 @@ public enum LibrariesAndDefaults {
     public static let allLibraries: [ShortcutLibraryTemplate] = [
         obsStudioLibrary,
         homeAssistantLibrary,
+        alexaWebhookLibrary,
         coreMIDILibrary,
         runningAppsLibrary,
         agendaRemindersSiriLibrary,
@@ -331,14 +332,15 @@ public enum LibrariesAndDefaults {
         sofaTrackpadLibrary,
         dialAndClipboardLibrary,
         windowManagerLibrary,
+        meetingsUnifiedLibrary,
+        slackLibrary,
+        obsidianLibrary,
         affinityLibrary,
         davinciResolveLibrary,
-        obsidianLibrary,
         zoomLibrary,
         googleMeetLibrary,
         teamsLibrary,
         loomLibrary,
-        slackLibrary,
         vscodeLibrary,
         lightroomLibrary,
         photoshopLibrary,
@@ -451,6 +453,86 @@ public enum LibrariesAndDefaults {
         )
     }
 
+    public static func webhookButton(
+        col: Int, row: Int,
+        label: String, subtitle: String = "WEBHOOK",
+        icon: String = "svg:webhook", color: String = "#00CAFF",
+        method: String = "POST",
+        url: String,
+        headersJSON: String = "",
+        body: String = ""
+    ) -> PadItem {
+        var act = PadAction(type: .httpWebhook)
+        act.webhookMethod = method
+        act.webhookURL = url
+        act.webhookHeadersJSON = headersJSON
+        act.webhookBody = body
+        return PadItem(
+            col: col, row: row, colSpan: 1, rowSpan: 1,
+            kind: .button, label: label, subtitle: subtitle,
+            icon: icon, colorOverride: color, action: act
+        )
+    }
+
+    public static let alexaWebhookLibrary = ShortcutLibraryTemplate(
+        id: "alexa_webhooks_domotica",
+        name: "Alexa & Webhooks HTTP (Voice Monkey / HA)",
+        category: "Smart Home & IoT",
+        icon: "🗣️",
+        appPath: "",
+        description: "Plantilla lista para disparar rutinas de Alexa y automatizaciones vía Webhook HTTP (Voice Monkey, Home Assistant /api/webhook y TriggerCMD) o scripts de HA",
+        buildPage: { parentId in
+            var items: [PadItem] = [
+                widgetItem(col: 0, row: 0, colSpan: 3, rowSpan: 2, type: .homeAssistant),
+
+                webhookButton(
+                    col: 3, row: 0,
+                    label: "Alexa Cine", subtitle: "VOICE MONKEY",
+                    icon: "svg:film", color: "#00CAFF",
+                    method: "GET",
+                    url: "https://api-v2.voicemonkey.io/trigger?token=TU_TOKEN&device=rutina-modo-cine"
+                ),
+                webhookButton(
+                    col: 4, row: 0,
+                    label: "Alexa Noche", subtitle: "VOICE MONKEY",
+                    icon: "svg:moon", color: "#6366F1",
+                    method: "GET",
+                    url: "https://api-v2.voicemonkey.io/trigger?token=TU_TOKEN&device=rutina-buenas-noches"
+                ),
+
+                webhookButton(
+                    col: 3, row: 1,
+                    label: "HA Webhook", subtitle: "POST LOCAL",
+                    icon: "svg:webhook", color: "#3DDC84",
+                    method: "POST",
+                    url: "http://homeassistant.local:8123/api/webhook/tacto_alexa_rutina",
+                    headersJSON: "{\"Content-Type\":\"application/json\"}",
+                    body: "{\"routine\":\"estudio\",\"announce\":\"Modo estudio activado\"}"
+                ),
+                webhookButton(
+                    col: 4, row: 1,
+                    label: "TriggerCMD", subtitle: "ALEXA SKILL",
+                    icon: "svg:bolt", color: "#F59E0B",
+                    method: "POST",
+                    url: "https://www.triggercmd.com/api/run/triggerSave",
+                    headersJSON: "{\"Authorization\":\"Bearer TU_TOKEN_TRIGGERCMD\",\"Content-Type\":\"application/json\"}",
+                    body: "{\"computer\":\"Mac\",\"trigger\":\"AlexaRutina\"}"
+                ),
+
+                haButton(col: 0, row: 2, label: "Script Alexa", subtitle: "HA SCRIPT", icon: "svg:sparkles", color: "#00CAFF", entityId: "script.alexa_modo_cine", op: .activateScene),
+                haButton(col: 1, row: 2, label: "Aviso En Aire", subtitle: "HA ALEXA", icon: "svg:bell", color: "#FF3B1F", entityId: "script.alexa_aviso_grabando", op: .activateScene),
+                haButton(col: 2, row: 2, label: "Luz Estudio", subtitle: "HA TOGGLE", icon: "svg:sun-up", color: "#FFB000", entityId: "light.estudio"),
+                haButton(col: 3, row: 2, label: "Enchufe Setup", subtitle: "HA SWITCH", icon: "svg:power", color: "#3DDC84", entityId: "switch.enchufe_setup"),
+                parentId != nil
+                    ? backButton(col: 4, row: 2)
+                    : haButton(col: 4, row: 2, label: "Apagar Casa", subtitle: "HA ESCENA", icon: "svg:moon", color: "#A855F7", entityId: "scene.apagar_todo", op: .activateScene)
+            ]
+            var page = PadPage(name: "Alexa & Webhooks", icon: "🗣️", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "homeassistant"
+            return page
+        }
+    )
+
     public static let obsStudioLibrary = ShortcutLibraryTemplate(
         id: "obs_studio_live",
         name: "OBS Studio (Stream & Escenas)",
@@ -519,7 +601,7 @@ public enum LibrariesAndDefaults {
             if parentId != nil {
                 items.append(backButton(col: 4, row: 2))
             }
-            return PadPage(
+            var page = PadPage(
                 name: "Domótica",
                 icon: "💡",
                 parentId: parentId,
@@ -527,6 +609,8 @@ public enum LibrariesAndDefaults {
                 rows: 3,
                 items: items
             )
+            page.crossPlatformAppSlug = "homeassistant"
+            return page
         }
     )
 
@@ -637,7 +721,7 @@ public enum LibrariesAndDefaults {
             if parentId != nil {
                 items[2] = backButton(col: 0, row: 2)
             }
-            return PadPage(
+            var page = PadPage(
                 name: "Spotify & YT",
                 icon: "🎵",
                 parentId: parentId,
@@ -645,6 +729,8 @@ public enum LibrariesAndDefaults {
                 rows: 3,
                 items: items
             )
+            page.crossPlatformAppSlug = "spotify"
+            return page
         }
     )
 
@@ -654,37 +740,37 @@ public enum LibrariesAndDefaults {
         category: "Photo & Design",
         icon: "🎨",
         appPath: "/Applications/PhotoCraft.app",
-        description: "Vinculado directo a tu PhotoCraft.app: Paleta de comandos, Pincel, Lazo, Varita, Niveles, Curvas y Capas",
+        description: "15 botones para PhotoCraft (compatible con Tacto-linux photo-editor): herramientas, capas, niveles, curvas, guardar y exportar",
         buildPage: { parentId in
             let pcPath = "/Applications/PhotoCraft.app"
-            var launchPC = PadAction(type: .launchApp)
-            launchPC.appName = "PhotoCraft"
-            launchPC.appPath = pcPath
+            let targetPath = FileManager.default.fileExists(atPath: pcPath) ? pcPath : ""
 
             let firstTile: PadItem = (parentId != nil)
                 ? backButton(col: 0, row: 0)
-                : PadItem(col: 0, row: 0, kind: .button, label: "PhotoCraft", subtitle: "ABRIR APP", icon: "app:\(pcPath)", colorOverride: "#FF3B1F", action: launchPC)
+                : shortcutButton(col: 0, row: 0, label: "Mover", subtitle: "V", icon: "svg:grid", color: "#38BDF8", key: "v", targetAppPath: targetPath)
 
             let items: [PadItem] = [
                 firstTile,
-                shortcutButton(col: 1, row: 0, label: "Comandos", subtitle: "⌘F", icon: "svg:search", color: "#38BDF8", key: "f", modifiers: ["cmd"], targetAppPath: pcPath),
-                shortcutButton(col: 2, row: 0, label: "Mover", subtitle: "V", icon: "svg:grid", key: "v", targetAppPath: pcPath),
-                shortcutButton(col: 3, row: 0, label: "Pincel", subtitle: "B", icon: "svg:pen", color: "#3B82F6", key: "b", targetAppPath: pcPath),
-                shortcutButton(col: 4, row: 0, label: "Borrador", subtitle: "E", icon: "svg:wand", key: "e", targetAppPath: pcPath),
+                shortcutButton(col: 1, row: 0, label: "Pincel", subtitle: "B", icon: "svg:pen", color: "#3B82F6", key: "b", targetAppPath: targetPath),
+                shortcutButton(col: 2, row: 0, label: "Borrador", subtitle: "E", icon: "svg:wand", key: "e", targetAppPath: targetPath),
+                shortcutButton(col: 3, row: 0, label: "Lazo", subtitle: "L", icon: "svg:scissors", key: "l", targetAppPath: targetPath),
+                shortcutButton(col: 4, row: 0, label: "Varita", subtitle: "W", icon: "svg:sparkles", key: "w", targetAppPath: targetPath),
 
-                shortcutButton(col: 0, row: 1, label: "Lazo", subtitle: "L", icon: "svg:scissors", key: "l", targetAppPath: pcPath),
-                shortcutButton(col: 1, row: 1, label: "Varita", subtitle: "W", icon: "svg:sparkles", key: "w", targetAppPath: pcPath),
-                shortcutButton(col: 2, row: 1, label: "Recortar", subtitle: "C", icon: "svg:crop", key: "c", targetAppPath: pcPath),
-                shortcutButton(col: 3, row: 1, label: "Cuentagotas", subtitle: "I", icon: "svg:palette", key: "i", targetAppPath: pcPath),
-                shortcutButton(col: 4, row: 1, label: "Clonar/Curar", subtitle: "S", icon: "svg:layers", key: "s", targetAppPath: pcPath),
+                shortcutButton(col: 0, row: 1, label: "Cuentagotas", subtitle: "I", icon: "svg:palette", key: "i", targetAppPath: targetPath),
+                shortcutButton(col: 1, row: 1, label: "Texto", subtitle: "T", icon: "svg:type", key: "t", targetAppPath: targetPath),
+                shortcutButton(col: 2, row: 1, label: "Recortar", subtitle: "C", icon: "svg:crop", key: "c", targetAppPath: targetPath),
+                shortcutButton(col: 3, row: 1, label: "Niveles", subtitle: "⌘L", icon: "svg:sliders", key: "l", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 4, row: 1, label: "Curvas", subtitle: "⌘M", icon: "svg:activity", color: "#F59E0B", key: "m", modifiers: ["cmd"], targetAppPath: targetPath),
 
-                shortcutButton(col: 0, row: 2, label: "Niveles", subtitle: "⌘L", icon: "svg:sliders", key: "l", modifiers: ["cmd"], targetAppPath: pcPath),
-                shortcutButton(col: 1, row: 2, label: "Curvas", subtitle: "⌘M", icon: "svg:activity", color: "#F59E0B", key: "m", modifiers: ["cmd"], targetAppPath: pcPath),
-                shortcutButton(col: 2, row: 2, label: "Dup. Capa", subtitle: "⌘J", icon: "svg:copy", key: "j", modifiers: ["cmd"], targetAppPath: pcPath),
-                shortcutButton(col: 3, row: 2, label: "Zoom 100%", subtitle: "⌘0", icon: "svg:fullscreen", key: "0", modifiers: ["cmd"], targetAppPath: pcPath),
-                shortcutButton(col: 4, row: 2, label: "Deshacer", subtitle: "⌘Z", icon: "svg:undo", key: "z", modifiers: ["cmd"], targetAppPath: pcPath)
+                shortcutButton(col: 0, row: 2, label: "Deshacer", subtitle: "⌘Z", icon: "svg:undo", key: "z", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 1, row: 2, label: "Rehacer", subtitle: "⇧⌘Z", icon: "svg:redo", key: "z", modifiers: ["cmd", "shift"], targetAppPath: targetPath),
+                shortcutButton(col: 2, row: 2, label: "Nueva Capa", subtitle: "⇧⌘N", icon: "svg:layers", key: "n", modifiers: ["cmd", "shift"], targetAppPath: targetPath),
+                shortcutButton(col: 3, row: 2, label: "Guardar", subtitle: "⌘S", icon: "svg:save", key: "s", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 4, row: 2, label: "Exportar", subtitle: "⇧⌘E", icon: "svg:export", color: "#10B981", key: "e", modifiers: ["cmd", "shift"], targetAppPath: targetPath)
             ]
-            return PadPage(name: "PhotoCraft", icon: "🎨", parentId: parentId, columns: 5, rows: 3, autoSwitchAppPath: parentId == nil ? pcPath : nil, items: items)
+            var page = PadPage(name: "PhotoCraft", icon: "🎨", parentId: parentId, columns: 5, rows: 3, autoSwitchAppPath: parentId == nil ? pcPath : nil, items: items)
+            page.crossPlatformAppSlug = "photo-editor"
+            return page
         }
     )
 
@@ -725,7 +811,9 @@ public enum LibrariesAndDefaults {
                     ? backButton(col: 4, row: 2)
                     : systemButton(col: 4, row: 2, label: "Fin→Dormir", subtitle: "AL ACABAR", icon: "svg:moon", cmd: .toggleSleepOnDownloadsDone)
             ]
-            return PadPage(name: "qBittorrent", icon: "⬇️", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "qBittorrent", icon: "⬇️", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "qbittorrent"
+            return page
         }
     )
 
@@ -773,7 +861,9 @@ public enum LibrariesAndDefaults {
 
                 widgetItem(col: 4, row: 0, colSpan: 1, rowSpan: 3, type: .volume)
             ]
-            return PadPage(name: "Plex & Cine", icon: "🍿", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "Plex & Cine", icon: "🍿", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "plex"
+            return page
         }
     )
 
@@ -832,29 +922,32 @@ public enum LibrariesAndDefaults {
         name: "Gestor de Ventanas",
         category: "macOS Pro",
         icon: "🪟",
-        description: "Coloca cualquier ventana al instante: Mitades, Maximizar, Centrar 75%, 4 Cuartos y Otro Monitor",
+        description: "15 botones para gestión de ventanas y escritorios (compatible con Tacto-linux windows): mitades, maximizar, 4 cuartos, centrar 75%, otro monitor y espacios",
         buildPage: { parentId in
             let items: [PadItem] = [
-                windowButton(col: 0, row: 0, label: "Mitad Izq.", subtitle: "50% ←", icon: "svg:win-left", color: "#38BDF8", cmd: .leftHalf),
-                windowButton(col: 1, row: 0, label: "Maximizar", subtitle: "100%", icon: "svg:win-max", color: "#10B981", cmd: .maximize),
-                windowButton(col: 2, row: 0, label: "Mitad Der.", subtitle: "→ 50%", icon: "svg:win-right", color: "#38BDF8", cmd: .rightHalf),
-                windowButton(col: 3, row: 0, label: "Mitad Sup.", subtitle: "↑ 50%", icon: "svg:sidebar", cmd: .topHalf),
-                windowButton(col: 4, row: 0, label: "Mitad Inf.", subtitle: "↓ 50%", icon: "svg:sidebar", cmd: .bottomHalf),
+                windowButton(col: 0, row: 0, label: "Sup. Izq.", subtitle: "25% ↖", icon: "svg:grid", cmd: .topLeft),
+                windowButton(col: 1, row: 0, label: "Mitad Sup.", subtitle: "50% ↑", icon: "svg:sidebar", cmd: .topHalf),
+                windowButton(col: 2, row: 0, label: "Sup. Der.", subtitle: "25% ↗", icon: "svg:grid", cmd: .topRight),
+                windowButton(col: 3, row: 0, label: "Otro Monitor", subtitle: "PANTALLA", icon: "svg:share", color: "#A855F7", cmd: .nextDisplay),
+                windowButton(col: 4, row: 0, label: "Centrar 75%", subtitle: "75% CENTRO", icon: "svg:fullscreen", color: "#F59E0B", cmd: .center75),
 
-                windowButton(col: 0, row: 1, label: "Cuarto ↖", subtitle: "SUP IZQ", icon: "svg:grid", cmd: .topLeft),
-                windowButton(col: 1, row: 1, label: "Cuarto ↗", subtitle: "SUP DER", icon: "svg:grid", cmd: .topRight),
-                windowButton(col: 2, row: 1, label: "Centrar 75%", subtitle: "CENTRO", icon: "svg:fullscreen", color: "#F59E0B", cmd: .center75),
-                windowButton(col: 3, row: 1, label: "Cuarto ↙", subtitle: "INF IZQ", icon: "svg:grid", cmd: .bottomLeft),
-                windowButton(col: 4, row: 1, label: "Cuarto ↘", subtitle: "INF DER", icon: "svg:grid", cmd: .bottomRight),
+                windowButton(col: 0, row: 1, label: "Mitad Izq.", subtitle: "50% ←", icon: "svg:win-left", color: "#38BDF8", cmd: .leftHalf),
+                windowButton(col: 1, row: 1, label: "Maximizar", subtitle: "100%", icon: "svg:win-max", color: "#10B981", cmd: .maximize),
+                windowButton(col: 2, row: 1, label: "Mitad Der.", subtitle: "→ 50%", icon: "svg:win-right", color: "#38BDF8", cmd: .rightHalf),
+                shortcutButton(col: 3, row: 1, label: "Espacio Ant.", subtitle: "⌃←", icon: "svg:prev", key: "left", modifiers: ["ctrl"]),
+                shortcutButton(col: 4, row: 1, label: "Espacio Sig.", subtitle: "⌃→", icon: "svg:next", key: "right", modifiers: ["ctrl"]),
 
                 parentId != nil
                     ? backButton(col: 0, row: 2)
-                    : windowButton(col: 0, row: 2, label: "Otro Monitor", subtitle: "PANTALLA", icon: "svg:share", color: "#A855F7", cmd: .nextDisplay),
-                systemButton(col: 1, row: 2, label: "Mission Ctrl", subtitle: "ESPACIOS", icon: "svg:grid", cmd: .missionControl),
-                systemButton(col: 2, row: 2, label: "Escritorio", subtitle: "F11", icon: "svg:eye", cmd: .showDesktop),
-                widgetItem(col: 3, row: 2, colSpan: 2, rowSpan: 1, type: .volume)
+                    : windowButton(col: 0, row: 2, label: "Inf. Izq.", subtitle: "25% ↙", icon: "svg:grid", cmd: .bottomLeft),
+                windowButton(col: 1, row: 2, label: "Mitad Inf.", subtitle: "50% ↓", icon: "svg:sidebar", cmd: .bottomHalf),
+                windowButton(col: 2, row: 2, label: "Inf. Der.", subtitle: "25% ↘", icon: "svg:grid", cmd: .bottomRight),
+                systemButton(col: 3, row: 2, label: "Mission Ctrl", subtitle: "ESPACIOS", icon: "svg:apps", cmd: .missionControl),
+                shortcutButton(col: 4, row: 2, label: "Cerrar Vent.", subtitle: "⌘W", icon: "svg:trash", color: "#EF4444", key: "w", modifiers: ["cmd"])
             ]
-            return PadPage(name: "Ventanas", icon: "🪟", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "Ventanas", icon: "🪟", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "windows"
+            return page
         }
     )
 
@@ -889,7 +982,9 @@ public enum LibrariesAndDefaults {
                 shortcutButton(col: 3, row: 2, label: "Deshacer", subtitle: "⌘Z", icon: "svg:undo", key: "z", modifiers: ["cmd"], targetAppPath: afPath),
                 shortcutButton(col: 4, row: 2, label: "Exportar", subtitle: "⌥⇧⌘S", icon: "svg:export", color: "#10B981", key: "s", modifiers: ["cmd", "opt", "shift"], targetAppPath: afPath)
             ]
-            return PadPage(name: "Affinity", icon: "💠", parentId: parentId, columns: 5, rows: 3, autoSwitchAppPath: parentId == nil ? afPath : nil, items: items)
+            var page = PadPage(name: "Affinity", icon: "💠", parentId: parentId, columns: 5, rows: 3, autoSwitchAppPath: parentId == nil ? afPath : nil, items: items)
+            page.crossPlatformAppSlug = "photo-editor"
+            return page
         }
     )
 
@@ -899,29 +994,77 @@ public enum LibrariesAndDefaults {
         category: "Productivity",
         icon: "💎",
         appPath: "/Applications/Obsidian.app",
-        description: "Cambio rápido de nota, Paleta de comandos, Nota diaria, Vista grafo y búsqueda en Obsidian",
+        description: "15 botones para Obsidian (compatible con Tacto-linux obsidian): Nueva nota, Buscar, Comandos, Bóveda, Grafo, Lectura, Dividir, Formato y Propiedades",
         buildPage: { parentId in
             let obPath = "/Applications/Obsidian.app"
-            var launchOB = PadAction(type: .launchApp)
-            launchOB.appName = "Obsidian"
-            launchOB.appPath = obPath
+            let targetPath = FileManager.default.fileExists(atPath: obPath) ? obPath : ""
             let items: [PadItem] = [
-                parentId != nil ? backButton(col: 0, row: 0) : PadItem(col: 0, row: 0, kind: .button, label: "Obsidian", subtitle: "ABRIR APP", icon: "app:\(obPath)", action: launchOB),
-                shortcutButton(col: 1, row: 0, label: "Ir a Nota", subtitle: "⌘O", icon: "svg:search", color: "#A855F7", key: "o", modifiers: ["cmd"], targetAppPath: obPath),
-                shortcutButton(col: 2, row: 0, label: "Comandos", subtitle: "⌘P", icon: "svg:terminal", key: "p", modifiers: ["cmd"], targetAppPath: obPath),
-                shortcutButton(col: 3, row: 0, label: "Nueva Nota", subtitle: "⌘N", icon: "svg:plus", key: "n", modifiers: ["cmd"], targetAppPath: obPath),
-                shortcutButton(col: 4, row: 0, label: "Vista Grafo", subtitle: "⌘G", icon: "svg:git", key: "g", modifiers: ["cmd"], targetAppPath: obPath),
+                parentId != nil
+                    ? backButton(col: 0, row: 0)
+                    : shortcutButton(col: 0, row: 0, label: "Nueva Nota", subtitle: "⌘N", icon: "svg:plus", color: "#A855F7", key: "n", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 1, row: 0, label: "Buscar Nota", subtitle: "⌘O", icon: "svg:search", color: "#38BDF8", key: "o", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 2, row: 0, label: "Comandos", subtitle: "⌘P", icon: "svg:terminal", key: "p", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 3, row: 0, label: "En Bóveda", subtitle: "⇧⌘F", icon: "svg:search", key: "f", modifiers: ["cmd", "shift"], targetAppPath: targetPath),
+                shortcutButton(col: 4, row: 0, label: "Vista Grafo", subtitle: "⌘G", icon: "svg:git", color: "#10B981", key: "g", modifiers: ["cmd"], targetAppPath: targetPath),
 
-                shortcutButton(col: 0, row: 1, label: "Buscar Todo", subtitle: "⇧⌘F", icon: "svg:search", key: "f", modifiers: ["cmd", "shift"], targetAppPath: obPath),
-                shortcutButton(col: 1, row: 1, label: "Lectura/Ed.", subtitle: "⌘E", icon: "svg:book", key: "e", modifiers: ["cmd"], targetAppPath: obPath),
-                shortcutButton(col: 2, row: 1, label: "Checklist", subtitle: "⌘L", icon: "svg:flag", key: "l", modifiers: ["cmd"], targetAppPath: obPath),
-                shortcutButton(col: 3, row: 1, label: "Atrás", subtitle: "⌥⌘←", icon: "svg:back", key: "left", modifiers: ["cmd", "opt"], targetAppPath: obPath),
-                shortcutButton(col: 4, row: 1, label: "Ajustes", subtitle: "⌘,", icon: "svg:sliders", key: ",", modifiers: ["cmd"], targetAppPath: obPath),
+                shortcutButton(col: 0, row: 1, label: "Vista Lect.", subtitle: "⌘E", icon: "svg:book", key: "e", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 1, row: 1, label: "Dividir", subtitle: "⌘\\", icon: "svg:grid", key: "\\", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 2, row: 1, label: "Volver", subtitle: "⌥⌘←", icon: "svg:back", key: "left", modifiers: ["cmd", "opt"], targetAppPath: targetPath),
+                shortcutButton(col: 3, row: 1, label: "Adelante", subtitle: "⌥⌘→", icon: "svg:next", key: "right", modifiers: ["cmd", "opt"], targetAppPath: targetPath),
+                shortcutButton(col: 4, row: 1, label: "Cerrar", subtitle: "⌘W", icon: "svg:trash", key: "w", modifiers: ["cmd"], targetAppPath: targetPath),
 
-                widgetItem(col: 0, row: 2, colSpan: 2, rowSpan: 1, type: .pomodoro),
-                widgetItem(col: 2, row: 2, colSpan: 3, rowSpan: 1, type: .nowPlaying)
+                shortcutButton(col: 0, row: 2, label: "Negrita", subtitle: "⌘B", icon: "svg:type", key: "b", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 1, row: 2, label: "Cursiva", subtitle: "⌘I", icon: "svg:pen", key: "i", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 2, row: 2, label: "Enlace", subtitle: "⌘K", icon: "svg:link", key: "k", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 3, row: 2, label: "Checklist", subtitle: "⌘L", icon: "svg:flag", key: "l", modifiers: ["cmd"], targetAppPath: targetPath),
+                shortcutButton(col: 4, row: 2, label: "Propiedades", subtitle: "⌘;", icon: "svg:sliders", key: ";", modifiers: ["cmd"], targetAppPath: targetPath)
             ]
-            return PadPage(name: "Obsidian", icon: "💎", parentId: parentId, columns: 5, rows: 3, autoSwitchAppPath: parentId == nil ? obPath : nil, items: items)
+            var page = PadPage(name: "Obsidian Notas", icon: "💎", parentId: parentId, columns: 5, rows: 3, autoSwitchAppPath: parentId == nil ? obPath : nil, items: items)
+            page.crossPlatformAppSlug = "obsidian"
+            return page
+        }
+    )
+
+    public static let meetingsUnifiedLibrary = ShortcutLibraryTemplate(
+        id: "meetings_unified",
+        name: "Reuniones: Meet / Zoom / Discord",
+        category: "Meetings",
+        icon: "📞",
+        appPath: "/Applications/zoom.us.app",
+        description: "15 botones universales para videollamadas en Meet, Zoom y Discord (compatible con Tacto-linux meetings): micro global y en app, cámara, compartir, mano, chat, grabar y capturas",
+        buildPage: { parentId in
+            let items: [PadItem] = [
+                parentId != nil
+                    ? backButton(col: 0, row: 0)
+                    : mediaButton(col: 0, row: 0, label: "Micro Mac", subtitle: "MUTE", icon: "svg:mic", color: "#EF4444", cmd: .muteMic),
+                mediaButton(col: 1, row: 0, label: "Silenciar", subtitle: "AUDIO", icon: "svg:vol-mute", cmd: .muteOutput),
+                mediaButton(col: 2, row: 0, label: "Volumen −", subtitle: "VOL −", icon: "svg:vol", cmd: .volumeDown),
+                mediaButton(col: 3, row: 0, label: "Volumen +", subtitle: "VOL +", icon: "svg:vol", cmd: .volumeUp),
+                mediaButton(col: 4, row: 0, label: "Play/Pausa", subtitle: "MEDIA", icon: "svg:play", cmd: .playPause),
+
+                shortcutButton(col: 0, row: 1, label: "Cámara", subtitle: "⇧⌘V", icon: "svg:video", color: "#3B82F6", key: "v", modifiers: ["cmd", "shift"]),
+                shortcutButton(col: 1, row: 1, label: "Compartir", subtitle: "⇧⌘S", icon: "svg:share", color: "#10B981", key: "s", modifiers: ["cmd", "shift"]),
+                shortcutButton(col: 2, row: 1, label: "Mano", subtitle: "⌥Y", icon: "svg:hand", color: "#F59E0B", key: "y", modifiers: ["opt"]),
+                shortcutButton(col: 3, row: 1, label: "Chat", subtitle: "⇧⌘H", icon: "svg:chat", key: "h", modifiers: ["cmd", "shift"]),
+                shortcutButton(col: 4, row: 1, label: "Participantes", subtitle: "⌥U", icon: "svg:users", key: "u", modifiers: ["opt"]),
+
+                shortcutButton(col: 0, row: 2, label: "Meet Micro", subtitle: "⌘D", icon: "svg:mic-off", color: "#EF4444", key: "d", modifiers: ["cmd"]),
+                shortcutButton(col: 1, row: 2, label: "Grabar", subtitle: "⇧⌘R", icon: "svg:record", color: "#DC2626", key: "r", modifiers: ["cmd", "shift"]),
+                systemButton(col: 2, row: 2, label: "Captura", subtitle: "SELECCIÓN", icon: "svg:camera", cmd: .screenshotInteractive),
+                systemButton(col: 3, row: 2, label: "Clip Shot", subtitle: "PORTAPAPEL.", icon: "svg:clipboard", cmd: .screenshotClipboard),
+                shortcutButton(col: 4, row: 2, label: "Salir", subtitle: "⌘W", icon: "svg:phone-off", color: "#DC2626", key: "w", modifiers: ["cmd"])
+            ]
+            var page = PadPage(
+                name: "Reuniones",
+                icon: "📞",
+                parentId: parentId,
+                columns: 5,
+                rows: 3,
+                autoSwitchAppPath: parentId == nil ? "/Applications/zoom.us.app" : nil,
+                items: items
+            )
+            page.crossPlatformAppSlug = "meetings"
+            return page
         }
     )
 
@@ -955,7 +1098,9 @@ public enum LibrariesAndDefaults {
                 shortcutButton(col: 3, row: 2, label: "Fullscreen", subtitle: "⇧⌘F", icon: "⛶", key: "f", modifiers: ["cmd", "shift"]),
                 shortcutButton(col: 4, row: 2, label: "Leave Call", subtitle: "⌘W", icon: "🚪", color: "#DC2626", key: "w", modifiers: ["cmd"])
             ])
-            return PadPage(name: "Zoom", icon: "📹", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "Zoom", icon: "📹", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "meetings"
+            return page
         }
     )
 
@@ -983,7 +1128,9 @@ public enum LibrariesAndDefaults {
                 widgetItem(col: 2, row: 2, colSpan: 1, rowSpan: 1, type: .micLevel),
                 widgetItem(col: 3, row: 2, colSpan: 2, rowSpan: 1, type: .timer)
             ]
-            return PadPage(name: "Google Meet", icon: "🟢", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "Google Meet", icon: "🟢", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "meetings"
+            return page
         }
     )
 
@@ -1011,35 +1158,52 @@ public enum LibrariesAndDefaults {
                 widgetItem(col: 2, row: 2, colSpan: 1, rowSpan: 1, type: .micLevel),
                 widgetItem(col: 3, row: 2, colSpan: 2, rowSpan: 1, type: .clock)
             ]
-            return PadPage(name: "MS Teams", icon: "🟣", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "MS Teams", icon: "🟣", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "meetings"
+            return page
         }
     )
 
     public static let slackLibrary = ShortcutLibraryTemplate(
         id: "slack",
-        name: "Slack & Huddles",
+        name: "Slack / Discord / Teams",
         category: "Meetings",
         icon: "💬",
-        description: "Toggle Huddles, mute mic, quick switcher, unreads & status controls",
+        appPath: "/Applications/Slack.app",
+        description: "15 botones para Slack, Discord y Teams (compatible con Tacto-linux chat): micro, silenciar, buscador rápido, no leídos, menciones, DMs, canales, hilos y capturas",
         buildPage: { parentId in
             let items: [PadItem] = [
-                parentId != nil ? backButton(col: 0, row: 0) : shortcutButton(col: 0, row: 0, label: "Jump To", subtitle: "⌘K", icon: "⚡", key: "k", modifiers: ["cmd"]),
-                shortcutButton(col: 1, row: 0, label: "Huddle", subtitle: "⇧⌘Space", icon: "🎧", color: "#10B981", key: "space", modifiers: ["cmd", "shift"]),
-                shortcutButton(col: 2, row: 0, label: "Mute Huddle", subtitle: "⇧⌘M", icon: "🔇", color: "#EF4444", key: "m", modifiers: ["cmd", "shift"]),
-                shortcutButton(col: 3, row: 0, label: "All Unreads", subtitle: "⇧⌘A", icon: "📬", key: "a", modifiers: ["cmd", "shift"]),
-                shortcutButton(col: 4, row: 0, label: "Threads", subtitle: "⇧⌘T", icon: "🧵", key: "t", modifiers: ["cmd", "shift"]),
+                parentId != nil
+                    ? backButton(col: 0, row: 0)
+                    : mediaButton(col: 0, row: 0, label: "Micro", subtitle: "MUTE", icon: "svg:mic", color: "#EF4444", cmd: .muteMic),
+                mediaButton(col: 1, row: 0, label: "Silenciar", subtitle: "AUDIO", icon: "svg:vol-mute", cmd: .muteOutput),
+                shortcutButton(col: 2, row: 0, label: "Buscar", subtitle: "⌘K", icon: "svg:search", color: "#38BDF8", key: "k", modifiers: ["cmd"]),
+                shortcutButton(col: 3, row: 0, label: "No Leídos", subtitle: "⇧⌘A", icon: "svg:bell", key: "a", modifiers: ["cmd", "shift"]),
+                shortcutButton(col: 4, row: 0, label: "Menciones", subtitle: "⇧⌘M", icon: "svg:mic-off", color: "#F59E0B", key: "m", modifiers: ["cmd", "shift"]),
 
-                shortcutButton(col: 0, row: 1, label: "Set Status", subtitle: "⇧⌘Y", icon: "😊", key: "y", modifiers: ["cmd", "shift"]),
-                shortcutButton(col: 1, row: 1, label: "DMs", subtitle: "⇧⌘K", icon: "✉️", key: "k", modifiers: ["cmd", "shift"]),
-                shortcutButton(col: 2, row: 1, label: "Saved Items", subtitle: "⇧⌘S", icon: "🔖", key: "s", modifiers: ["cmd", "shift"]),
-                shortcutButton(col: 3, row: 1, label: "Mark Read", subtitle: "Esc", icon: "✅", key: "esc", modifiers: []),
-                shortcutButton(col: 4, row: 1, label: "Upload File", subtitle: "⌘U", icon: "📎", key: "u", modifiers: ["cmd"]),
+                shortcutButton(col: 0, row: 1, label: "Mensajes DM", subtitle: "⇧⌘K", icon: "svg:chat", key: "k", modifiers: ["cmd", "shift"]),
+                shortcutButton(col: 1, row: 1, label: "Canal Ant.", subtitle: "⌥↑", icon: "svg:prev", key: "up", modifiers: ["opt"]),
+                shortcutButton(col: 2, row: 1, label: "Canal Sig.", subtitle: "⌥↓", icon: "svg:next", key: "down", modifiers: ["opt"]),
+                shortcutButton(col: 3, row: 1, label: "Marcar Leído", subtitle: "ESC", icon: "svg:flag", key: "esc"),
+                shortcutButton(col: 4, row: 1, label: "Hilos", subtitle: "⇧⌘T", icon: "svg:layers", key: "t", modifiers: ["cmd", "shift"]),
 
-                widgetItem(col: 0, row: 2, colSpan: 2, rowSpan: 1, type: .volume),
-                widgetItem(col: 2, row: 2, colSpan: 1, rowSpan: 1, type: .micLevel),
-                widgetItem(col: 3, row: 2, colSpan: 2, rowSpan: 1, type: .pomodoro)
+                shortcutButton(col: 0, row: 2, label: "Buscar Aquí", subtitle: "⌘F", icon: "svg:search", key: "f", modifiers: ["cmd"]),
+                shortcutButton(col: 1, row: 2, label: "Reacción", subtitle: "⇧⌘\\", icon: "svg:sparkles", color: "#10B981", key: "\\", modifiers: ["cmd", "shift"]),
+                systemButton(col: 2, row: 2, label: "Captura", subtitle: "SELECCIÓN", icon: "svg:camera", cmd: .screenshotInteractive),
+                systemButton(col: 3, row: 2, label: "Clip Shot", subtitle: "PORTAPAPEL.", icon: "svg:clipboard", cmd: .screenshotClipboard),
+                shortcutButton(col: 4, row: 2, label: "Volver", subtitle: "⌘[", icon: "svg:back", key: "[", modifiers: ["cmd"])
             ]
-            return PadPage(name: "Slack", icon: "💬", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(
+                name: "Slack / Discord",
+                icon: "💬",
+                parentId: parentId,
+                columns: 5,
+                rows: 3,
+                autoSwitchAppPath: parentId == nil ? "/Applications/Slack.app,/Applications/Discord.app" : nil,
+                items: items
+            )
+            page.crossPlatformAppSlug = "chat"
+            return page
         }
     )
 
@@ -1069,7 +1233,9 @@ public enum LibrariesAndDefaults {
                 shortcutButton(col: 3, row: 2, label: "Auto Tone", subtitle: "⌘U", icon: "svg:sparkles", key: "u", modifiers: ["cmd"]),
                 shortcutButton(col: 4, row: 2, label: "Export", subtitle: "⇧⌘E", icon: "svg:export", color: "#3B82F6", key: "e", modifiers: ["cmd", "shift"])
             ]
-            return PadPage(name: "Lightroom", icon: "📷", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "Lightroom", icon: "📷", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "photo-editor"
+            return page
         }
     )
 
@@ -1100,7 +1266,9 @@ public enum LibrariesAndDefaults {
                 shortcutButton(col: 3, row: 2, label: "Camera Raw", subtitle: "⇧⌘A", icon: "svg:camera", color: "#F59E0B", key: "a", modifiers: ["cmd", "shift"]),
                 shortcutButton(col: 4, row: 2, label: "Exportar", subtitle: "⌥⇧⌘W", icon: "svg:export", color: "#10B981", key: "w", modifiers: ["cmd", "opt", "shift"])
             ]
-            return PadPage(name: "Photoshop", icon: "🎨", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "Photoshop", icon: "🎨", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "photo-editor"
+            return page
         }
     )
 
@@ -1131,7 +1299,9 @@ public enum LibrariesAndDefaults {
                 shortcutButton(col: 3, row: 2, label: "Bypass Grade", subtitle: "⇧D", icon: "👁️", key: "d", modifiers: ["shift"]),
                 shortcutButton(col: 4, row: 2, label: "Full Viewer", subtitle: "⇧F", icon: "⛶", key: "f", modifiers: ["shift"])
             ]
-            return PadPage(name: "Resolve", icon: "🎞️", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "Resolve", icon: "🎞️", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "davinci-resolve"
+            return page
         }
     )
 
@@ -1309,7 +1479,9 @@ public enum LibrariesAndDefaults {
                 shortcutButton(col: 3, row: 2, label: "Pick Color", subtitle: "⌃C", icon: "💧", key: "c", modifiers: ["ctrl"]),
                 shortcutButton(col: 4, row: 2, label: "Export", subtitle: "⇧⌘E", icon: "📤", color: "#10B981", key: "e", modifiers: ["cmd", "shift"])
             ]
-            return PadPage(name: "Figma", icon: "✒️", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "Figma", icon: "✒️", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "figma"
+            return page
         }
     )
 
@@ -1364,7 +1536,9 @@ public enum LibrariesAndDefaults {
                 widgetItem(col: 2, row: 2, colSpan: 2, rowSpan: 1, type: .nowPlaying),
                 systemButton(col: 4, row: 2, label: "Despierto", subtitle: "SÍ/NO", icon: "svg:coffee", cmd: .keepMacAwake)
             ]
-            return PadPage(name: "VS Code", icon: "💻", parentId: parentId, columns: 5, rows: 3, items: items)
+            var page = PadPage(name: "VS Code", icon: "💻", parentId: parentId, columns: 5, rows: 3, items: items)
+            page.crossPlatformAppSlug = "vscode"
+            return page
         }
     )
 

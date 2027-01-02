@@ -12,6 +12,11 @@ public enum AppLanguage: String, Codable, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "auto"
+        self = AppLanguage(rawValue: raw) ?? .auto
+    }
+
     public var displayName: String {
         switch self {
         case .auto: return "🌐 Auto (Sistema / Web)"
@@ -60,6 +65,11 @@ public enum NetworkSecurityScope: String, Codable, CaseIterable, Identifiable {
     case localhostOnly = "localhostOnly"
 
     public var id: String { rawValue }
+
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "lanAndTailscale"
+        self = NetworkSecurityScope(rawValue: raw) ?? .lanAndTailscale
+    }
 
     public var displayName: String {
         switch self {
@@ -195,6 +205,10 @@ public enum TransitionStyle: String, Codable, CaseIterable, Identifiable {
     case none = "none"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "slide"
+        self = TransitionStyle(rawValue: raw) ?? .slide
+    }
     public var displayName: String {
         switch self {
         case .slide: return "Deslizar"
@@ -214,6 +228,10 @@ public enum SoundPackID: String, Codable, CaseIterable, Identifiable {
     case silent = "silent"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "thock"
+        self = SoundPackID(rawValue: raw) ?? .thock
+    }
     public var displayName: String {
         switch self {
         case .thock: return "Mecánico Thock (Profundo)"
@@ -241,6 +259,10 @@ public enum WindowSnapCommand: String, Codable, CaseIterable, Identifiable {
     case nextDisplay = "nextDisplay"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "leftHalf"
+        self = WindowSnapCommand(rawValue: raw) ?? .leftHalf
+    }
     public var displayName: String {
         switch self {
         case .leftHalf: return "Mitad Izquierda (50%)"
@@ -268,6 +290,10 @@ public enum QBitCommand: String, Codable, CaseIterable, Identifiable {
     case openWebUI = "openWebUI"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "toggleAltSpeed"
+        self = QBitCommand(rawValue: raw) ?? .toggleAltSpeed
+    }
     public var displayName: String {
         switch self {
         case .toggleAltSpeed: return "Modo Tortuga / Límite Vel. (Sí/No)"
@@ -290,6 +316,10 @@ public enum PlexCommand: String, Codable, CaseIterable, Identifiable {
     case toggleFullscreen = "toggleFullscreen"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "scanAllLibraries"
+        self = PlexCommand(rawValue: raw) ?? .scanAllLibraries
+    }
     public var displayName: String {
         switch self {
         case .scanAllLibraries: return "🔄 Escanear Bibliotecas de Plex"
@@ -317,6 +347,14 @@ public enum OBSCommand: String, Codable, CaseIterable, Identifiable {
     case openOBSApp = "openOBSApp"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "toggleStream"
+        switch raw {
+        case "saveReplay", "saveReplayBuffer": self = .saveReplayBuffer
+        case "setScene", "switchScene": self = .switchScene
+        default: self = OBSCommand(rawValue: raw) ?? .toggleStream
+        }
+    }
     public var displayName: String {
         switch self {
         case .toggleStream: return "🔴 Empezar / Parar Directo (Stream)"
@@ -338,6 +376,10 @@ public enum HomeAssistantOperation: String, Codable, CaseIterable, Identifiable 
     case activateScene = "activateScene"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "toggle"
+        self = HomeAssistantOperation(rawValue: raw) ?? .toggle
+    }
     public var displayName: String {
         switch self {
         case .toggle: return "💡 Alternar Encendido / Apagado (Toggle)"
@@ -362,6 +404,10 @@ public enum LiveKeyBadgeMode: String, Codable, CaseIterable, Identifiable {
     case none = "none"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "auto"
+        self = LiveKeyBadgeMode(rawValue: raw) ?? .auto
+    }
     public var displayName: String {
         switch self {
         case .auto: return "Automático (según acción del botón)"
@@ -405,6 +451,11 @@ public enum ActionType: String, Codable, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "keyboardShortcut"
+        self = ActionType(rawValue: raw) ?? .keyboardShortcut
+    }
+
     public var displayName: String {
         switch self {
         case .keyboardShortcut: return "Atajo de Teclado"
@@ -443,6 +494,10 @@ public enum MediaCommand: String, Codable, CaseIterable, Identifiable {
     case brightnessDown = "brightnessDown"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "playPause"
+        self = MediaCommand(rawValue: raw) ?? .playPause
+    }
     public var displayName: String {
         switch self {
         case .playPause: return "Reproducir / Pausa"
@@ -479,6 +534,10 @@ public enum SystemCommand: String, Codable, CaseIterable, Identifiable {
     case emptyTrash = "emptyTrash"
 
     public var id: String { rawValue }
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "screenshotInteractive"
+        self = SystemCommand(rawValue: raw) ?? .screenshotInteractive
+    }
     public var displayName: String {
         switch self {
         case .screenshotInteractive: return "Captura de selección"
@@ -926,18 +985,21 @@ public struct PadPage: Codable, Equatable, Identifiable {
 
     public static func inferCrossPlatformSlug(from raw: String) -> String {
         let l = raw.lowercased()
-        if l.contains("obs") { return "obs" }
+        if l.contains("obs") && !l.contains("obsidian") { return "obs" }
+        if l.contains("obsidian") { return "obsidian" }
         if l.contains("spotify") { return "spotify" }
-        if l.contains("brave") || l.contains("chrome") || l.contains("safari") || l.contains("firefox") || l.contains("arc") || l.contains("navegador") || l.contains("browser") { return "browser" }
+        if l.contains("brave") || l.contains("chrome") || l.contains("chromium") || l.contains("safari") || l.contains("firefox") || l.contains("arc") || l.contains("navegador") || l.contains("browser") { return "browser" }
         if l.contains("final cut") { return "finalcut" }
         if l.contains("resolve") || l.contains("davinci") { return "davinci-resolve" }
-        if l.contains("code") || l.contains("vscode") { return "vscode" }
-        if l.contains("photocraft") || l.contains("photoshop") || l.contains("gimp") || l.contains("affinity") { return "photo-editor" }
+        if l.contains("code") || l.contains("vscode") || l.contains("vscodium") { return "vscode" }
+        if l.contains("photocraft") || l.contains("photoshop") || l.contains("gimp") || l.contains("krita") || l.contains("affinity") || l.contains("lightroom") || l.contains("photo") { return "photo-editor" }
         if l.contains("qbit") { return "qbittorrent" }
         if l.contains("plex") { return "plex" }
-        if l.contains("zoom") || l.contains("meet") || l.contains("teams") { return "meetings" }
-        if l.contains("slack") || l.contains("discord") { return "chat" }
-        if l.contains("obsidian") { return "obsidian" }
+        if l.contains("reuniones") || l.contains("zoom") || l.contains("meet") || l.contains("meetings") { return "meetings" }
+        if l.contains("slack") || l.contains("discord") || l.contains("teams") || l.contains("chat") { return "chat" }
+        if l.contains("ventana") || l.contains("window") { return "windows" }
+        if l.contains("figma") { return "figma" }
+        if l.contains("home assistant") || l.contains("domótica") || l.contains("domotica") || l.contains("alexa") { return "homeassistant" }
         return ""
     }
 
@@ -974,6 +1036,10 @@ public struct PairedDevice: Codable, Equatable, Identifiable {
     public var token: String
     public var pairedAt: Date
 
+    private enum CodingKeys: String, CodingKey {
+        case id, name, remoteAddress, userAgent, token, pairedAt
+    }
+
     public init(id: UUID = UUID(), name: String, remoteAddress: String, userAgent: String, token: String, pairedAt: Date = Date()) {
         self.id = id
         self.name = name
@@ -981,6 +1047,23 @@ public struct PairedDevice: Codable, Equatable, Identifiable {
         self.userAgent = userAgent
         self.token = token
         self.pairedAt = pairedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        self.name = (try? c.decode(String.self, forKey: .name)) ?? "Tablet"
+        self.remoteAddress = (try? c.decode(String.self, forKey: .remoteAddress)) ?? ""
+        self.userAgent = (try? c.decode(String.self, forKey: .userAgent)) ?? ""
+        self.token = (try? c.decode(String.self, forKey: .token)) ?? ""
+        if let d = try? c.decode(Date.self, forKey: .pairedAt) {
+            self.pairedAt = d
+        } else if let isoStr = try? c.decode(String.self, forKey: .pairedAt),
+                  let parsed = ISO8601DateFormatter().date(from: isoStr) {
+            self.pairedAt = parsed
+        } else {
+            self.pairedAt = Date()
+        }
     }
 }
 
@@ -1426,8 +1509,8 @@ public struct LiveSystemState: Codable, Equatable {
     public var latestToastId: String = ""
     public var latestToastMessage: String = ""
 
-    // v1.2.0 / v1.3.0 OBS Studio, Home Assistant, Calendar, Reminders, Running Apps & CoreMIDI Telemetry
-    public var appVersion: String = "1.3.0"
+    // v1.2.0 / v1.3.1 OBS Studio, Home Assistant, Calendar, Reminders, Running Apps & CoreMIDI Telemetry
+    public var appVersion: String = "1.3.1"
     public var runningApps: [RunningMacAppItem] = []
     public var midiReady: Bool = true
 
@@ -1555,7 +1638,7 @@ public struct TactoPortableProfile: Codable {
     public var format: String = "tacto-portable-profile"
     public var formatVersion: Int = 1
     public var sourcePlatform: String = "macos"
-    public var appVersion: String = "1.3.0"
+    public var appVersion: String = "1.3.1"
     public var exportedAtISO: String
     public var kind: String // "workspace" or "singlePage"
     public var workspace: AppConfig?
@@ -1567,5 +1650,104 @@ public struct TactoPortableProfile: Codable {
         self.kind = kind
         self.workspace = workspace
         self.singlePage = singlePage
+    }
+
+    // MARK: - Bidirectional Linux -> macOS Shortcut Conversion (Ctrl -> ⌘, Alt -> ⌥)
+
+    public static func convertLinuxModifiersList(_ mods: inout [String]) -> Int {
+        let alreadyHasCmd = mods.contains {
+            let l = $0.lowercased()
+            return l == "cmd" || l == "command" || l == "⌘"
+        }
+        var changed = 0
+        for i in mods.indices {
+            let l = mods[i].lowercased()
+            if !alreadyHasCmd && (l == "ctrl" || l == "control" || l == "⌃") {
+                mods[i] = "cmd"
+                changed += 1
+            } else if l == "alt" {
+                mods[i] = "opt"
+            }
+        }
+        return changed
+    }
+
+    public static func convertLinuxActionToMac(_ act: inout PadAction) -> Int {
+        var c = convertLinuxModifiersList(&act.modifiers)
+        c += convertLinuxModifiersList(&act.offModifiers)
+        for i in act.macroSteps.indices {
+            c += convertLinuxModifiersList(&act.macroSteps[i].modifiers)
+        }
+        return c
+    }
+
+    public static func prettifyLinuxSubtitleForMac(_ sub: String) -> String {
+        guard sub.contains("CTRL+") || sub.contains("ALT+") || sub.contains("SH+") else {
+            return sub
+        }
+        var s = sub
+        s = s.replacingOccurrences(of: "CTRL+SH+ALT+", with: "⌥⇧⌘")
+        s = s.replacingOccurrences(of: "CTRL+ALT+", with: "⌥⌘")
+        s = s.replacingOccurrences(of: "CTRL+SH+", with: "⇧⌘")
+        s = s.replacingOccurrences(of: "SH+ALT+", with: "⌥⇧")
+        s = s.replacingOccurrences(of: "CTRL+", with: "⌘")
+        s = s.replacingOccurrences(of: "ALT+", with: "⌥")
+        s = s.replacingOccurrences(of: "SH+", with: "⇧")
+        return s
+    }
+
+    public static func convertLinuxPageToMac(_ page: inout PadPage) -> Int {
+        if (page.crossPlatformAppSlug ?? "").isEmpty {
+            let slug = PadPage.inferCrossPlatformSlug(from: page.autoSwitchAppPath ?? page.name)
+            if !slug.isEmpty { page.crossPlatformAppSlug = slug }
+        }
+        var count = 0
+        for i in page.items.indices {
+            if var a = page.items[i].action {
+                let delta = convertLinuxActionToMac(&a)
+                count += delta
+                page.items[i].action = a
+                if delta > 0 || page.items[i].subtitle.contains("ALT+") {
+                    page.items[i].subtitle = prettifyLinuxSubtitleForMac(page.items[i].subtitle)
+                }
+            }
+            if var h = page.items[i].holdAction {
+                count += convertLinuxActionToMac(&h)
+                page.items[i].holdAction = h
+            }
+            if var w = page.items[i].widget {
+                if var lm = w.dialLeftMods {
+                    count += convertLinuxModifiersList(&lm)
+                    w.dialLeftMods = lm
+                }
+                if var rm = w.dialRightMods {
+                    count += convertLinuxModifiersList(&rm)
+                    w.dialRightMods = rm
+                }
+                page.items[i].widget = w
+            }
+        }
+        return count
+    }
+
+    public static func convertLinuxConfigToMac(_ cfg: inout AppConfig) -> Int {
+        var count = 0
+        for i in cfg.pages.indices {
+            count += convertLinuxPageToMac(&cfg.pages[i])
+        }
+        if var pinned = cfg.pinnedGlobalItems {
+            for i in pinned.indices {
+                if var a = pinned[i].action {
+                    count += convertLinuxActionToMac(&a)
+                    pinned[i].action = a
+                }
+                if var h = pinned[i].holdAction {
+                    count += convertLinuxActionToMac(&h)
+                    pinned[i].holdAction = h
+                }
+            }
+            cfg.pinnedGlobalItems = pinned
+        }
+        return count
     }
 }

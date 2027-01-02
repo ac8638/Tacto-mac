@@ -573,4 +573,158 @@ public final class OBSWebSocketEngine {
         }
         return raw
     }
+
+    // MARK: - Explicit Connection Probe for Tab 04 ("Probar conexión")
+
+    public func testConnection(config: AppConfig, completion: @escaping (_ ok: Bool, _ message: String) -> Void) {
+        let host = config.effectiveOBSHost
+        var port = config.effectiveOBSPort
+        var pass = config.effectiveOBSPassword
+        if pass.isEmpty && (host == "127.0.0.1" || host.lowercased() == "localhost") {
+            let disc = discoverLocalOBSConfig()
+            if disc.configExists {
+                if config.obsPort == nil { port = disc.port }
+                pass = disc.password
+            }
+        }
+        let endpoint = "ws://\(host):\(port)"
+        guard let url = URL(string: endpoint) else {
+            DispatchQueue.main.async {
+                completion(false, "URL de OBS inválida (\(endpoint))")
+            }
+            return
+        }
+
+        final class ProbeState {
+            let lock = NSLock()
+            var finished = false
+            var sawHello = false
+            var usedAuth = false
+        }
+        let probe = ProbeState()
+        let probeCfg = URLSessionConfiguration.ephemeral
+        probeCfg.timeoutIntervalForRequest = 3.0
+        let session = URLSession(configuration: probeCfg)
+        let task = session.webSocketTask(with: url)
+
+        let finish: (_ ok: Bool, _ msg: String) -> Void = { [weak self] ok, msg in
+            probe.lock.lock()
+            if probe.finished {
+                probe.lock.unlock()
+                return
+            }
+            probe.finished = true
+            probe.lock.unlock()
+
+            task.cancel(with: .normalClosure, reason: nil)
+            session.invalidateAndCancel()
+            if ok {
+                self?.disconnect()
+                if config.effectiveOBSEnabled {
+                    self?.ensureConnectedIfNeeded(config: config)
+                }
+            }
+            DispatchQueue.main.async {
+                completion(ok, msg)
+            }
+        }
+
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 2.8) {
+            probe.lock.lock()
+            let afterHello = probe.sawHello
+            probe.lock.unlock()
+            if afterHello {
+                finish(false, "OBS respondió en \(endpoint), pero expiró la autenticación WebSocket v5 (revisa contraseña)")
+            } else {
+                finish(false, "No responde OBS WebSocket en \(endpoint) (abre OBS → Herramientas → Ajustes del servidor WebSocket)")
+            }
+        }
+
+        func readLoop() {
+            task.receive { result in
+                switch result {
+                case .failure(let err):
+                    probe.lock.lock()
+                    let afterHello = probe.sawHello
+                    probe.lock.unlock()
+                    if afterHello {
+                        finish(false, "OBS conectado en \(endpoint), pero contraseña WebSocket incorrecta (auth SHA-256 rechazada)")
+                    } else {
+                        finish(false, "No se pudo conectar con OBS en \(endpoint) (\(err.localizedDescription))")
+                    }
+
+                case .success(let msg):
+                    let text: String
+                    switch msg {
+                    case .string(let s): text = s
+                    case .data(let d): text = String(data: d, encoding: .utf8) ?? ""
+                    @unknown default: text = ""
+                    }
+                    guard let data = text.data(using: .utf8),
+                          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                          let op = (json["op"] as? NSNumber)?.intValue else {
+                        readLoop()
+                        return
+                    }
+                    let d = (json["d"] as? [String: Any]) ?? [:]
+                    switch op {
+                    case 0: // Hello
+                        probe.lock.lock()
+                        probe.sawHello = true
+                        probe.lock.unlock()
+
+                        var identifyD: [String: Any] = ["rpcVersion": 1, "eventSubscriptions": 0]
+                        if let authObj = d["authentication"] as? [String: Any],
+                           let challenge = authObj["challenge"] as? String,
+                           let salt = authObj["salt"] as? String,
+                           !challenge.isEmpty, !salt.isEmpty {
+                            if pass.isEmpty {
+                                finish(false, "OBS en \(endpoint) exige contraseña WebSocket (introdúcela o pulsa Auto-activar)")
+                                return
+                            }
+                            probe.lock.lock(); probe.usedAuth = true; probe.lock.unlock()
+                            identifyD["authentication"] = Self.computeOBSv5Auth(password: pass, salt: salt, challenge: challenge)
+                        }
+                        if let outData = try? JSONSerialization.data(withJSONObject: ["op": 1, "d": identifyD]),
+                           let outStr = String(data: outData, encoding: .utf8) {
+                            task.send(.string(outStr)) { _ in }
+                        }
+                        readLoop()
+
+                    case 2: // Identified -> fetch scenes!
+                        let reqObj: [String: Any] = [
+                            "op": 6,
+                            "d": [
+                                "requestType": "GetSceneList",
+                                "requestId": "probe-scenes"
+                            ]
+                        ]
+                        if let outData = try? JSONSerialization.data(withJSONObject: reqObj),
+                           let outStr = String(data: outData, encoding: .utf8) {
+                            task.send(.string(outStr)) { _ in }
+                        }
+                        readLoop()
+
+                    case 7: // RequestResponse
+                        if (d["requestId"] as? String) == "probe-scenes" {
+                            let resp = (d["responseData"] as? [String: Any]) ?? [:]
+                            let cur = (resp["currentProgramSceneName"] as? String) ?? "—"
+                            let count = (resp["scenes"] as? [[String: Any]])?.count ?? 0
+                            probe.lock.lock(); let authUsed = probe.usedAuth; probe.lock.unlock()
+                            let authTag = authUsed ? "Auth SHA-256 OK" : "Sin clave"
+                            finish(true, "OBS OK (\(authTag)) · \(count) escenas · Actual: \(cur.isEmpty ? "—" : cur)")
+                            return
+                        }
+                        readLoop()
+
+                    default:
+                        readLoop()
+                    }
+                }
+            }
+        }
+
+        task.resume()
+        readLoop()
+    }
 }

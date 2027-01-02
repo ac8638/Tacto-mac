@@ -3208,6 +3208,180 @@ public final class MacSystemEngine {
         qbitPauseOrResumeHashes(base: base, hashes: hash, pause: !currentlyPaused, config: config)
     }
 
+    public func testQBittorrentConnection(config: AppConfig, completion: @escaping (_ ok: Bool, _ message: String) -> Void) {
+        let base = normalizedBaseURL(config.effectiveQBitURL, fallback: "http://127.0.0.1:8080")
+        let user = config.effectiveQBitUsername
+        let pass = config.effectiveQBitPassword
+
+        guard let loginURL = URL(string: "\(base)/api/v2/auth/login"),
+              let listURL = URL(string: "\(base)/api/v2/torrents/info") else {
+            DispatchQueue.main.async {
+                completion(false, "URL de qBittorrent inválida (\(base))")
+            }
+            return
+        }
+
+        let probeCfg = URLSessionConfiguration.ephemeral
+        probeCfg.timeoutIntervalForRequest = 4.5
+        probeCfg.httpCookieAcceptPolicy = .always
+        probeCfg.httpShouldSetCookies = true
+        let probeSession = URLSession(configuration: probeCfg)
+
+        let fetchTorrents: (_ loggedInWithPassword: Bool) -> Void = { [weak self] loggedIn in
+            var req = URLRequest(url: listURL, timeoutInterval: 4.5)
+            req.setValue(base, forHTTPHeaderField: "Referer")
+            probeSession.dataTask(with: req) { data, resp, err in
+                defer { probeSession.finishTasksAndInvalidate() }
+                if let err = err {
+                    let ini = self?.discoverDefaultQBitSettings(force: true)
+                    let hint = (ini?.webUIEnabled == false)
+                        ? " — la WebUI parece desactivada en qBittorrent (pulsa «Activar WebUI»)"
+                        : " (\(err.localizedDescription))"
+                    DispatchQueue.main.async {
+                        completion(false, "No responde qBittorrent WebUI en \(base)\(hint)")
+                    }
+                    return
+                }
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if code == 403 {
+                    DispatchQueue.main.async {
+                        completion(false, pass.isEmpty
+                                   ? "qBittorrent en \(base) pide usuario y contraseña WebUI (HTTP 403)"
+                                   : "Credenciales rechazadas por qBittorrent WebUI (HTTP 403)")
+                    }
+                    return
+                }
+                guard code == 200,
+                      let data = data,
+                      let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                    DispatchQueue.main.async {
+                        completion(false, "qBittorrent respondió con HTTP \(code) (verifica el puerto de la WebUI)")
+                    }
+                    return
+                }
+                let active = arr.filter { row in
+                    let st = ((row["state"] as? String) ?? "").lowercased()
+                    let prog = ((row["progress"] as? NSNumber)?.doubleValue ?? 0) * 100.0
+                    return !st.contains("paused") && !st.contains("stopped") && prog < 100.0
+                }.count
+                self?.pollQBittorrentThrottled(config: config, force: true)
+                let authLabel = loggedIn ? "Login OK (\(user))" : "Local sin clave"
+                DispatchQueue.main.async {
+                    completion(true, "qBittorrent OK (\(authLabel)) · \(arr.count) torrents (\(active) descargando)")
+                }
+            }.resume()
+        }
+
+        if !pass.isEmpty {
+            var lReq = URLRequest(url: loginURL, timeoutInterval: 4.5)
+            lReq.httpMethod = "POST"
+            lReq.setValue(base, forHTTPHeaderField: "Referer")
+            lReq.setValue(base, forHTTPHeaderField: "Origin")
+            lReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            let uEnc = user.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? user
+            let pEnc = pass.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? pass
+            lReq.httpBody = "username=\(uEnc)&password=\(pEnc)".data(using: .utf8)
+
+            probeSession.dataTask(with: lReq) { [weak self] data, resp, err in
+                if let err = err {
+                    probeSession.finishTasksAndInvalidate()
+                    let ini = self?.discoverDefaultQBitSettings(force: true)
+                    let hint = (ini?.webUIEnabled == false)
+                        ? " — la WebUI parece desactivada en qBittorrent (pulsa «Activar WebUI»)"
+                        : " (\(err.localizedDescription))"
+                    DispatchQueue.main.async {
+                        completion(false, "No responde qBittorrent WebUI en \(base)\(hint)")
+                    }
+                    return
+                }
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                let bodyTxt = (String(data: data ?? Data(), encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if code == 403 {
+                    probeSession.finishTasksAndInvalidate()
+                    DispatchQueue.main.async {
+                        completion(false, "qBittorrent bloqueó temporalmente la IP por intentos fallidos (HTTP 403)")
+                    }
+                    return
+                }
+                if bodyTxt.localizedCaseInsensitiveContains("Fails") {
+                    probeSession.finishTasksAndInvalidate()
+                    DispatchQueue.main.async {
+                        completion(false, "Usuario o contraseña de qBittorrent WebUI incorrectos")
+                    }
+                    return
+                }
+                if code == 200 && bodyTxt.localizedCaseInsensitiveContains("Ok") {
+                    fetchTorrents(true)
+                } else {
+                    // Fallback if localhost bypasses authentication
+                    fetchTorrents(false)
+                }
+            }.resume()
+        } else {
+            fetchTorrents(false)
+        }
+    }
+
+    public func testPlexConnection(config: AppConfig, completion: @escaping (_ ok: Bool, _ message: String) -> Void) {
+        let base = normalizedBaseURL(config.effectivePlexURL, fallback: "http://127.0.0.1:32400")
+        let manualTok = config.effectivePlexToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let token = manualTok.isEmpty ? discoverLocalPlexToken() : manualTok
+        let tokenOrigin = manualTok.isEmpty ? "auto-detectado" : "manual"
+
+        guard let sessURL = URL(string: "\(base)/status/sessions") else {
+            DispatchQueue.main.async {
+                completion(false, "URL de Plex inválida (\(base))")
+            }
+            return
+        }
+
+        var req = URLRequest(url: sessURL, timeoutInterval: 4.5)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if !token.isEmpty {
+            req.setValue(token, forHTTPHeaderField: "X-Plex-Token")
+        }
+
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+            if let err = err {
+                DispatchQueue.main.async {
+                    completion(false, "No responde Plex Media Server en \(base) (\(err.localizedDescription))")
+                }
+                return
+            }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 401 {
+                DispatchQueue.main.async {
+                    completion(false, token.isEmpty
+                               ? "Plex responde en \(base), pero falta X-Plex-Token (HTTP 401)"
+                               : "X-Plex-Token rechazado por Plex Media Server (HTTP 401)")
+                }
+                return
+            }
+            guard (200...299).contains(code) else {
+                DispatchQueue.main.async {
+                    completion(false, "Plex respondió con HTTP \(code) en \(base)")
+                }
+                return
+            }
+
+            var activeSessions = 0
+            if let data = data,
+               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let mc = root["MediaContainer"] as? [String: Any] {
+                if let meta = mc["Metadata"] as? [[String: Any]] {
+                    activeSessions = meta.count
+                } else if let sz = (mc["size"] as? NSNumber)?.intValue {
+                    activeSessions = sz
+                }
+            }
+            self?.pollPlexThrottled(config: config, force: true)
+            let tokTag = token.isEmpty ? "Local sin token" : "X-Plex-Token \(tokenOrigin) OK"
+            DispatchQueue.main.async {
+                completion(true, "Plex OK (\(tokTag)) · \(activeSessions) sesiones activas")
+            }
+        }.resume()
+    }
+
     public func qbitAddMagnet(_ magnetOrURL: String, config: AppConfig) {
         let clean = magnetOrURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }

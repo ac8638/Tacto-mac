@@ -13,12 +13,12 @@
   <a href="#-instalación-en-1-minuto--1-minute-quick-start"><strong>⚡ Instalación en 1 Minuto</strong></a> &nbsp;·&nbsp;
   <a href="#-español"><strong>🇪🇸 Español</strong></a> &nbsp;·&nbsp;
   <a href="#-english-overview"><strong>🇬🇧 English</strong></a> &nbsp;·&nbsp;
-  <a href="DOCS/LINUX_ARCHITECTURE.md"><strong>🐧 Linux Spec</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/ac8638/Tacto-Linux"><strong>🐧 Tacto-Linux</strong></a> &nbsp;·&nbsp;
   <a href="../../releases/latest"><strong>⬇️ Download Latest Release (.zip)</strong></a>
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Release-v1.3.0-0A84FF?style=flat-square" alt="v1.3.0"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Release-v1.3.1-0A84FF?style=flat-square" alt="v1.3.1"></a>
   <img src="https://img.shields.io/badge/macOS-14.0%2B%20(Sonoma%20%2F%20Sequoia%20%2F%20Tahoe)-111111?style=flat-square&logo=apple" alt="macOS 14+">
   <img src="https://img.shields.io/badge/Apple%20Silicon-arm64%20Native-FF4D2A?style=flat-square" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/Swift-Zero%20Dependencies-3DDC84?style=flat-square" alt="Pure Swift">
@@ -96,7 +96,13 @@ En el Wi-Fi de casa **no necesitas instalar ninguna app en el móvil o tablet**.
 
 **Tacto** está escrito desde cero en **Swift nativo sin dependencias externas** para ser rápido, silencioso (`0 % de CPU` cuando no hay ninguna tablet conectada) y gratuito bajo licencia MIT. Funciona en cualquier navegador moderno o clásico — incluido **Safari en iPads antiguos con iOS 9+** — para darle una segunda vida real a cualquier tablet sobre tu escritorio.
 
-### Novedades destacadas de `v1.3.0`
+### Novedades destacadas de `v1.3.1` / `v1.3.0`
+
+- **Nuevo en `v1.3.1` (Paridad y Sincronización Bidireccional con [`Tacto-Linux`](https://github.com/ac8638/Tacto-Linux))**:
+  - **Botones «Probar conexión» con diagnóstico inline (`✓` / `✗`)** en `04 · Conexión y Ajustes` para **OBS Studio WebSocket v5** (verificación SHA-256 + nº de escenas y escena activa), **qBittorrent API v2** (login y nº de torrents), **Plex Media Server** (`X-Plex-Token` y sesiones activas) y **Home Assistant** (`Bearer` token y entidades).
+  - **Integración de Alexa y Plantilla Rápida de `Webhook HTTP`**: guía práctica y plantilla lista para disparar rutinas de Alexa mediante **Home Assistant** (`alexa_media` / `script.*`) o mediante **`Webhook HTTP`** (Voice Monkey, `/api/webhook/...` de HA y TriggerCMD).
+  - **Plantillas ampliadas a 15 botones (`5×3`) con `crossPlatformAppSlug`**: *Slack / Discord / Teams* (`chat`), *Obsidian Notas* (`obsidian`), *Gestor de Ventanas* (`windows`), *PhotoCraft* (`photo-editor`) y *Reuniones: Meet / Zoom / Discord* (`meetings`).
+  - **Conversión automática `⌘` ↔ `Ctrl` en perfiles `.tactoprofile.json`**: importa y exporta paneles entre `Tacto-mac` y `Tacto-Linux` convirtiendo modificadores y subtítulos automáticamente.
 
 1. **Motor Ultraligero (`0 % de CPU` en Reposo) + Ocultado Automático del Dock**
    - Cuando no hay ninguna tablet conectada y cierras la ventana de *Tacto Studio*, Tacto detiene todos los sondeos en segundo plano (`0 % CPU`), desaparece limpiamente del Dock / `⌘+Tab` quedando solo en la barra de menús y despierta al instante cuando entra tu tablet.
@@ -136,7 +142,7 @@ cp -R Tacto.app /Applications/Tacto.app && open /Applications/Tacto.app
 
 I wanted a wireless macropad with **OBS Studio scenes & live thumbnails, a dedicated Spotify/YouTube console, virtual CoreMIDI faders, Plex & qBittorrent dashboards, Home Assistant lights, live screen mirroring, multi-touch trackpad, and per-app auto-profiles** — free, fast, and open source.
 
-**Tacto (`v1.3.0`)** is built in pure native Swift with zero external dependencies:
+**Tacto (`v1.3.1`)** is built in pure native Swift with zero external dependencies (and 100% `.tactoprofile.json` `⌘` ↔ `Ctrl` profile-compatible with [**Tacto-Linux**](https://github.com/ac8638/Tacto-Linux)):
 - **Works on any browser (even iOS 9+ Safari on old iPads)**: no companion app to install on your tablet or phone.
 - **Zero-clutter & ultra-light**: `0% CPU` idle sleep when no tablet is connected, auto-hides from the macOS Dock when *Tacto Studio* closes, and runs pre-compiled in-memory `NSAppleScript` with differential DOM updates.
 - **13 themes + 100% configurable Custom Theme Builder**, **Global Pinned Split-Deck Column**, **Dynamic Running Mac Apps Switcher**, **Zero-Driver `CoreMIDI` (`Tacto Virtual MIDI`)**, **Adaptive `MJPEG` / `AUTO` Screen Mirror**, **Large Album Cover Screensaver**, **Dual-Action Keys (tap vs. `0.6s` hold)**, **Undo/Redo/Duplicate/Drag-Swap Editor**, **Shareable `.tactoprofile.json` Profiles (file or URL with preview)**, **Automatic Backups**, and **1-Click Privacy-Safe Diagnostics**.

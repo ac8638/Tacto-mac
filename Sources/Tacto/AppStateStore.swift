@@ -732,6 +732,7 @@ public final class AppStateStore: ObservableObject {
         let pLow = appPath.lowercased()
         let nLow = appName.lowercased()
         guard !pLow.isEmpty || !nLow.isEmpty else { return nil }
+        let activeSlug = PadPage.inferCrossPlatformSlug(from: "\(appName) \(appPath)")
         for pg in config.pages where pg.parentId == nil && !pg.effectiveIsHidden {
             let rule = pg.effectiveAutoSwitchAppPath.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !rule.isEmpty else { continue }
@@ -744,6 +745,12 @@ public final class AppStateStore: ObservableObject {
                 if !nLow.isEmpty && !cleanTok.isEmpty && (nLow == cleanTok || nLow.contains(cleanTok)) {
                     return pg
                 }
+            }
+            // Cross-platform slug fallback when autoSwitchAppPath carries Linux binary names (e.g. "firefox,chrome")
+            if !activeSlug.isEmpty,
+               let pageSlug = pg.crossPlatformAppSlug?.lowercased(),
+               pageSlug == activeSlug {
+                return pg
             }
         }
         return nil
@@ -829,14 +836,18 @@ public final class AppStateStore: ObservableObject {
         let dec = JSONDecoder()
         if let bundle = try? dec.decode(TactoPortableProfile.self, from: data),
            bundle.format == "tacto-portable-profile" {
+            let fromLinux = bundle.sourcePlatform.lowercased().contains("linux")
             if bundle.kind == "singlePage", var single = bundle.singlePage {
+                let converted = fromLinux ? TactoPortableProfile.convertLinuxPageToMac(&single) : 0
                 single.id = UUID()
                 single.parentId = nil
                 single.isHidden = nil
                 config.pages.append(single)
                 selectedPageId = single.id
-                return "Perfil importado: \(single.name)"
+                let suffix = converted > 0 ? " (\(converted) atajos Ctrl→⌘)" : ""
+                return "Perfil importado: \(single.name)\(suffix)"
             } else if var ws = bundle.workspace {
+                let converted = fromLinux ? TactoPortableProfile.convertLinuxConfigToMac(&ws) : 0
                 // Preserve local paired devices and local tokens if imported bundle was sanitized
                 if ws.pairedDevices.isEmpty { ws.pairedDevices = config.pairedDevices }
                 if (ws.qbitPassword ?? "").isEmpty { ws.qbitPassword = config.qbitPassword }
@@ -845,7 +856,8 @@ public final class AppStateStore: ObservableObject {
                 if (ws.haToken ?? "").isEmpty { ws.haToken = config.haToken }
                 config = ws
                 selectedPageId = config.pages.first?.id
-                return "Espacio de trabajo Tacto importado (\(ws.pages.count) páginas)"
+                let suffix = converted > 0 ? " · \(converted) atajos Ctrl→⌘" : ""
+                return "Espacio de trabajo Tacto importado (\(ws.pages.count) páginas\(suffix))"
             }
         }
 
@@ -915,7 +927,7 @@ public final class AppStateStore: ObservableObject {
             return
         }
         var req = URLRequest(url: url, timeoutInterval: 15)
-        req.setValue("Tacto-macOS/1.3.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("Tacto-macOS/1.3.1", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
             DispatchQueue.main.async {
                 if let err = err {
@@ -945,8 +957,12 @@ public final class AppStateStore: ObservableObject {
         _ = createTimestampedBackup(reason: "pre-append-import")
         recordUndoSnapshot(tag: "appendProfile")
         let dec = JSONDecoder()
-        let importedPages: [PadPage]
-        if let bundle = try? dec.decode(TactoPortableProfile.self, from: preview.rawData), let ws = bundle.workspace {
+        var importedPages: [PadPage]
+        var convertedCount = 0
+        if let bundle = try? dec.decode(TactoPortableProfile.self, from: preview.rawData), var ws = bundle.workspace {
+            if bundle.sourcePlatform.lowercased().contains("linux") {
+                convertedCount = TactoPortableProfile.convertLinuxConfigToMac(&ws)
+            }
             importedPages = ws.pages
         } else if let rawCfg = try? dec.decode(AppConfig.self, from: preview.rawData) {
             importedPages = rawCfg.pages
@@ -972,9 +988,64 @@ public final class AppStateStore: ObservableObject {
             config.pages.append(p)
         }
         if let fid = firstAddedId { selectedPageId = fid }
-        let msg = "Añadidas \(importedPages.count) páginas a tu espacio actual"
+        let convSuffix = convertedCount > 0 ? " (\(convertedCount) atajos Ctrl→⌘)" : ""
+        let msg = "Añadidas \(importedPages.count) páginas a tu espacio actual\(convSuffix)"
         lastActionLog = msg
         return msg
+    }
+
+    @discardableResult
+    public func addQuickAlexaWebhookExampleButton() -> (pageId: UUID, itemId: UUID) {
+        recordUndoSnapshot(tag: "addAlexaWebhookExample")
+        var act = PadAction(type: .httpWebhook)
+        act.webhookMethod = "POST"
+        let baseHA = config.effectiveHAURL.isEmpty ? "http://homeassistant.local:8123" : config.effectiveHAURL
+        act.webhookURL = "\(baseHA)/api/webhook/tacto_alexa_modo_cine"
+        act.webhookHeadersJSON = "{\"Content-Type\":\"application/json\"}"
+        act.webhookBody = "{\"routine\":\"modo_cine\",\"source\":\"tacto-mac\"}"
+
+        let targetIdx: Int
+        if let curId = selectedPageId, let idx = config.pages.firstIndex(where: { $0.id == curId }) {
+            targetIdx = idx
+        } else if !config.pages.isEmpty {
+            targetIdx = 0
+        } else {
+            let p = LibrariesAndDefaults.alexaWebhookLibrary.buildPage(nil)
+            config.pages.append(p)
+            selectedPageId = p.id
+            let firstItemId = p.items.first?.id ?? UUID()
+            selectedItemId = firstItemId
+            return (p.id, firstItemId)
+        }
+
+        let page = config.pages[targetIdx]
+        var freeSlot: (col: Int, row: Int)? = nil
+        outer: for r in 0..<page.rows {
+            for c in 0..<page.columns {
+                if isCellOccupied(in: page, col: c, row: r) == nil {
+                    freeSlot = (c, r)
+                    break outer
+                }
+            }
+        }
+
+        if let slot = freeSlot {
+            let item = PadItem(
+                col: slot.col, row: slot.row, colSpan: 1, rowSpan: 1,
+                kind: .button, label: "Alexa Rutina", subtitle: "WEBHOOK",
+                icon: "svg:webhook", colorOverride: "#00CAFF", action: act
+            )
+            config.pages[targetIdx].items.append(item)
+            selectedPageId = config.pages[targetIdx].id
+            selectedItemId = item.id
+            return (config.pages[targetIdx].id, item.id)
+        } else {
+            // Current page is full -> append the ready-made Alexa & HTTP Webhooks page!
+            let newPage = importLibraryPage(LibrariesAndDefaults.alexaWebhookLibrary)
+            let firstBtnId = newPage.items.first(where: { $0.action?.type == .httpWebhook })?.id ?? newPage.items.first?.id ?? UUID()
+            selectedItemId = firstBtnId
+            return (newPage.id, firstBtnId)
+        }
     }
 
     // MARK: - Automatic Timestamped Config Backups (~/Library/Application Support/Tacto/backups/)

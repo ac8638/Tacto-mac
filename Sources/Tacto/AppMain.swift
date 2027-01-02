@@ -4,7 +4,11 @@ import SwiftUI
 @main
 public struct TactoMain {
     public static func main() {
-        // Support automated self-test mode (`--self-test`) for CI / terminal verification
+        // Support automated self-test mode (`--self-test` / `--profile-test`) for CI / terminal verification
+        if CommandLine.arguments.contains("--profile-test") {
+            runCrossPlatformProfileVerification()
+            return
+        }
         if CommandLine.arguments.contains("--self-test") {
             runHeadlessSelfTest()
             return
@@ -131,6 +135,175 @@ public struct TactoMain {
         PadWebServer.shared.stop()
 
         print(passed ? "ALL_SELF_TESTS_PASSED" : "SELF_TESTS_FAILED")
+        exit(passed ? 0 : 1)
+    }
+
+    private static func runCrossPlatformProfileVerification() {
+        var passed = true
+
+        // 1. Verify the 5 expanded 15-button templates and their crossPlatformAppSlug values
+        let checks: [(ShortcutLibraryTemplate, String)] = [
+            (LibrariesAndDefaults.slackLibrary, "chat"),
+            (LibrariesAndDefaults.obsidianLibrary, "obsidian"),
+            (LibrariesAndDefaults.windowManagerLibrary, "windows"),
+            (LibrariesAndDefaults.photoCraftLibrary, "photo-editor"),
+            (LibrariesAndDefaults.meetingsUnifiedLibrary, "meetings")
+        ]
+
+        for (tpl, expectedSlug) in checks {
+            let page = tpl.buildPage(nil)
+            let btnCount = page.items.filter { $0.kind == .button }.count
+            let slug = page.crossPlatformAppSlug ?? ""
+            if page.items.count != 15 || btnCount != 15 || slug != expectedSlug {
+                print("PROFILE_TEST_FAIL: Template '\(tpl.name)' expected 15 buttons & slug '\(expectedSlug)', got items=\(page.items.count) buttons=\(btnCount) slug='\(slug)'")
+                passed = false
+            } else {
+                print("PROFILE_TEST_OK: Template '\(tpl.name)' -> 15 buttons, slug='\(slug)'")
+            }
+        }
+
+        // 2. Verify Alexa & HTTP Webhook quick template
+        let alexaPage = LibrariesAndDefaults.alexaWebhookLibrary.buildPage(nil)
+        let webhookBtns = alexaPage.items.filter { $0.action?.type == .httpWebhook }.count
+        if webhookBtns < 4 || alexaPage.crossPlatformAppSlug != "homeassistant" {
+            print("PROFILE_TEST_FAIL: Alexa webhook template invalid (webhooks=\(webhookBtns))")
+            passed = false
+        } else {
+            print("PROFILE_TEST_OK: Alexa & HTTP Webhooks template -> \(webhookBtns) HTTP webhook buttons, slug='homeassistant'")
+        }
+
+        // 3. Verify importing a Tacto-linux v1.2.0 .tactoprofile.json (empty enum defaults + ISO8601 pairedAt + Ctrl/Alt -> ⌘/⌥)
+        let linuxJSON = """
+        {
+          "format": "tacto-portable-profile",
+          "formatVersion": 1,
+          "sourcePlatform": "linux",
+          "appVersion": "1.2.0",
+          "exportedAtISO": "2027-01-02T10:00:00Z",
+          "kind": "workspace",
+          "workspace": {
+            "schemaVersion": 7,
+            "serverPort": 7341,
+            "requirePairingPin": true,
+            "activeTheme": "obsidian",
+            "customTheme": {
+              "backgroundColor": "#14161A",
+              "backgroundSecondary": "#1F2430",
+              "keyBackground": "#252A36",
+              "keyBorderColor": "#3A4256",
+              "textColor": "#F3F4F6",
+              "accentColor": "#38BDF8",
+              "fontFamily": "system-ui",
+              "cornerRadius": 16,
+              "keyGap": 12,
+              "borderWidth": 1,
+              "shadowIntensity": 0.35,
+              "logoDataURL": "",
+              "brandTitle": ""
+            },
+            "transitionStyle": "slide",
+            "soundFeedbackOnPad": true,
+            "keepAwakeOnPad": true,
+            "photoSlideshowFolder": "",
+            "pairedDevices": [
+              {
+                "id": "11111111-2222-3333-4444-555555555555",
+                "name": "Linux Tablet",
+                "remoteAddress": "192.168.1.50",
+                "userAgent": "Mozilla/5.0",
+                "token": "0123456789abcdef0123456789abcdef",
+                "pairedAt": "2027-01-02T09:30:00Z"
+              }
+            ],
+            "pages": [
+              {
+                "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                "name": "Obsidian Notas",
+                "icon": "💎",
+                "columns": 5,
+                "rows": 3,
+                "autoSwitchAppPath": "obsidian",
+                "crossPlatformAppSlug": "obsidian",
+                "items": [
+                  {
+                    "id": "99999999-8888-7777-6666-555555555555",
+                    "col": 0,
+                    "row": 0,
+                    "colSpan": 1,
+                    "rowSpan": 1,
+                    "kind": "button",
+                    "label": "En Bóveda",
+                    "subtitle": "CTRL+SH+F",
+                    "icon": "svg:search",
+                    "colorOverride": "",
+                    "action": {
+                      "type": "keyboardShortcut",
+                      "key": "f",
+                      "modifiers": ["ctrl", "shift"],
+                      "text": "",
+                      "mediaCommand": "",
+                      "systemCommand": "",
+                      "appPath": "",
+                      "appName": "",
+                      "targetAppPath": "",
+                      "shortcutName": "",
+                      "audioDeviceName": "",
+                      "urlOrPath": "",
+                      "preferredBrowser": "",
+                      "scriptKind": "",
+                      "scriptSource": "",
+                      "macroSteps": [],
+                      "isToggleButton": false,
+                      "toggleStateOn": false,
+                      "toggleOnLabel": "",
+                      "toggleOffLabel": "",
+                      "offKey": "",
+                      "offModifiers": [],
+                      "offShortcutName": "",
+                      "_obsCommand": "saveReplay"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """
+        if let data = linuxJSON.data(using: .utf8),
+           var decoded = try? JSONDecoder().decode(TactoPortableProfile.self, from: data),
+           var ws = decoded.workspace {
+            let converted = TactoPortableProfile.convertLinuxConfigToMac(&ws)
+            decoded.workspace = ws
+            let firstItem = ws.pages.first?.items.first
+            let mods = firstItem?.action?.modifiers ?? []
+            let sub = firstItem?.subtitle ?? ""
+            if converted == 1 && mods == ["cmd", "shift"] && sub == "⇧⌘F" {
+                print("PROFILE_TEST_OK: Linux .tactoprofile.json decoded & converted Ctrl+Shift -> ⌘+Shift ('\(sub)')")
+            } else {
+                print("PROFILE_TEST_FAIL: Linux conversion mismatch converted=\(converted) mods=\(mods) sub='\(sub)'")
+                passed = false
+            }
+        } else {
+            print("PROFILE_TEST_FAIL: Failed to decode Tacto-linux .tactoprofile.json")
+            passed = false
+        }
+
+        // 4. Verify macOS -> Linux portable export serialization
+        let defaultCfg = LibrariesAndDefaults.createDefaultConfig().sanitizedForPortableExport(includeSecrets: false)
+        let macBundle = TactoPortableProfile(kind: "workspace", workspace: defaultCfg, singlePage: nil)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let outData = try? enc.encode(macBundle),
+           let roundTrip = try? JSONDecoder().decode(TactoPortableProfile.self, from: outData),
+           roundTrip.sourcePlatform == "macos",
+           !(roundTrip.workspace?.pages.isEmpty ?? true) {
+            print("PROFILE_TEST_OK: macOS .tactoprofile.json export round-trip (\(outData.count) bytes, \(roundTrip.workspace?.pages.count ?? 0) pages)")
+        } else {
+            print("PROFILE_TEST_FAIL: macOS .tactoprofile.json export round-trip failed")
+            passed = false
+        }
+
+        print(passed ? "ALL_PROFILE_TESTS_PASSED" : "PROFILE_TESTS_FAILED")
         exit(passed ? 0 : 1)
     }
 }
